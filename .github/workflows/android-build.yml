@@ -26,12 +26,16 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Terima lisensi SDK & pasang NDK (disiapkan untuk modul native Phase 1+)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Terima lisensi SDK & pasang NDK
         run: |
           SDKM=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -path "*bin*" | head -n 1)
-          echo "sdkmanager: $SDKM"
           yes | "$SDKM" --licenses > /dev/null || true
           "$SDKM" "ndk;${NDK_VERSION}" "cmake;3.22.1"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
 
       - uses: gradle/actions/setup-gradle@v4
 
@@ -45,7 +49,7 @@ jobs:
       - name: Salin .env dari contoh
         run: cp -n .env.example .env || true
 
-      - name: Build debug APK
+      - name: Build debug APK (termasuk PRoot native lewat Gradle)
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
@@ -56,4 +60,15 @@ jobs:
           name: windows-mobile-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          
+
+      - name: Cek libproot ada di APK
+        run: |
+          APK=$(ls app/build/outputs/apk/debug/*.apk | head -n 1)
+          unzip -l "$APK" | grep -E 'lib/.*/libproot(-loader)?\.so'
+
+      - name: Cek alignment LOAD arm64-v8a
+        run: |
+          RE="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          for f in app/src/main/jniLibs/arm64-v8a/*.so; do
+            echo "== $f"; "$RE" -lW "$f" | grep LOAD
+          done
