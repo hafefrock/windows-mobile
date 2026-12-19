@@ -5,7 +5,7 @@
 #             ANDROID_NDK_HOME=/path/ndk ./native-proot/build.sh armeabi-v7a
 #
 # Hasil: app/src/main/jniLibs/<abi>/{libproot.so,libproot-loader.so,libtalloc.so}
-# Kebutuhan host (Linux x86_64): bash, curl, git, make, python3, patchelf, sha256sum.
+# Kebutuhan host (Linux x86_64): bash, curl, git, make, python3 (<= 3.11), patchelf, sha256sum.
 #
 # STATUS: belum pernah dijalankan end-to-end. Jalankan sekali lalu perbaiki bila perlu.
 set -euo pipefail
@@ -24,6 +24,13 @@ case "$ABI" in
   armeabi-v7a) TRIPLE="armv7a-linux-androideabi"; EXTRA_LDFLAGS="" ;;
   *) echo "ABI tidak didukung: $ABI (hanya arm64-v8a / armeabi-v7a)" >&2; exit 1 ;;
 esac
+
+# waf bawaan talloc 2.1.11 memakai modul `imp`, yang dihapus di Python 3.12.
+if ! python3 -c 'import imp' 2>/dev/null; then
+  echo "Python 3 di PATH tidak punya modul 'imp' (Python >= 3.12)." >&2
+  echo "waf talloc ${TALLOC_VERSION} butuh Python <= 3.11. Pakai actions/setup-python dengan python-version 3.11." >&2
+  exit 1
+fi
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$ROOT_DIR/native-proot/.build/$ABI"
