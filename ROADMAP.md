@@ -118,12 +118,12 @@ Bagian ini sudah tersedia di kode sumber repositori:
 ### Phase 1 — Engine PRoot Native Asli (Tanpa Root, Android 10–16)
 **Tujuan:** Ubuntu 24.04 / Alpine / Debian benar-benar bisa menjalankan `bash`, `apt update`, `python3`, `git`, `gcc`, `node` di HP non-root tanpa Termux.
 
-- [ ] Bangun 3 binary native untuk **`arm64-v8a` dan `armeabi-v7a`** dari sumber resmi (atau patch kompatibilitas Android Bionic):
+- [x] Bangun binary native untuk **`arm64-v8a` dan `armeabi-v7a`** dari sumber resmi (atau patch kompatibilitas Android Bionic) lewat `native-proot/build.sh` + workflow `native-proot.yml` (build lolos untuk kedua ABI):
   - `libproot.so`
   - `libproot-loader.so`
-  - `libtalloc.so`
-- [ ] Tempatkan ketiganya di `app/src/main/jniLibs/arm64-v8a/` dan `app/src/main/jniLibs/armeabi-v7a/` (lihat `app/src/main/jniLibs/arm64-v8a/README_PROOT.md`).
-- [ ] Pastikan binary `arm64-v8a` selaras halaman **16 KB** (`-Wl,-z,max-page-size=16384`) agar jalan di perangkat Android 15+ berpage 16 KB.
+  - `libtalloc` (di-link **statis** ke `libproot.so`, jadi tidak ada `libtalloc.so` terpisah)
+- [ ] Tempatkan hasilnya di `app/src/main/jniLibs/arm64-v8a/` dan `app/src/main/jniLibs/armeabi-v7a/` (lihat `app/src/main/jniLibs/arm64-v8a/README_PROOT.md`). Task Gradle `buildNativeProot` sudah membangunnya otomatis ke jniLibs; centang setelah APK terverifikasi memuat keempat `.so`.
+- [ ] Pastikan binary `arm64-v8a` selaras halaman **16 KB** (`-Wl,-z,max-page-size=16384`) agar jalan di perangkat Android 15+ berpage 16 KB. (Flag sudah dipasang di `build.sh`; centang setelah alignment hasil build diverifikasi.)
 - [x] Tambahkan dukungan **link2symlink** di `PRoot` (`--link2symlink`) agar `dpkg`/`apt` tidak gagal saat mengekstrak *hardlink* di filesystem Android (flag sudah dipasang di `LinuxRootfsManager.buildProotArgs`; verifikasi nyata menunggu binary `libproot.so`).
 - [x] Bind-mount esensial otomatis:
   - `/dev`, `/dev/pts`, `/proc`, `/sys`, `/sdcard`
