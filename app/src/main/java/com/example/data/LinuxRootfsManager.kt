@@ -6,18 +6,22 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import com.example.service.SessionKeepAliveService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.BufferedInputStream
 import java.io.BufferedReader
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.Locale
+import org.tukaani.xz.XZInputStream
 import kotlin.coroutines.coroutineContext
 
 enum class LinuxDistro(
@@ -25,7 +29,10 @@ enum class LinuxDistro(
     val displayName: String,
     val defaultShell: String,
     val packageTool: String,
-    val approxSizeLabel: String
+    val approxSizeLabel: String,
+    val description: String = "",
+    /** True bila sumber resmi hanya menyediakan arm64 (tidak ada armhf). */
+    val arm64Only: Boolean = false
 ) {
     ANDROID_SH(
         id = "android",
@@ -39,14 +46,50 @@ enum class LinuxDistro(
         displayName = "Ubuntu 24.04",
         defaultShell = "/bin/bash",
         packageTool = "apt",
-        approxSizeLabel = "~30 MB"
+        approxSizeLabel = "~30 MB",
+        description = "Ubuntu Base resmi dari Canonical dengan bash & apt package manager. Tanpa Termux."
     ),
     ALPINE(
         id = "alpine",
         displayName = "Alpine Linux",
         defaultShell = "/bin/sh",
         packageTool = "apk",
-        approxSizeLabel = "~4 MB"
+        approxSizeLabel = "~4 MB",
+        description = "Linux super ringan (~4 MB) dengan musl libc & apk package manager. Cocok untuk pengujian cepat."
+    ),
+    DEBIAN(
+        id = "debian",
+        displayName = "Debian 12 Bookworm",
+        defaultShell = "/bin/bash",
+        packageTool = "apt",
+        approxSizeLabel = "~60 MB (perkiraan)",
+        description = "Debian 12 Bookworm (image rootfs LXC resmi, arm64 & armhf) dengan apt."
+    ),
+    ARCH(
+        id = "arch",
+        displayName = "Arch Linux",
+        defaultShell = "/bin/bash",
+        packageTool = "pacman",
+        approxSizeLabel = "~150 MB (perkiraan)",
+        description = "Arch Linux rolling-release dengan pacman (image rootfs LXC, hanya arm64).",
+        arm64Only = true
+    ),
+    FEDORA(
+        id = "fedora",
+        displayName = "Fedora Minimal",
+        defaultShell = "/bin/bash",
+        packageTool = "dnf",
+        approxSizeLabel = "~100 MB (perkiraan)",
+        description = "Fedora rilis terbaru (image rootfs LXC, hanya arm64) dengan dnf.",
+        arm64Only = true
+    ),
+    KALI(
+        id = "kali",
+        displayName = "Kali NetHunter (Rootless)",
+        defaultShell = "/bin/bash",
+        packageTool = "apt",
+        approxSizeLabel = "~200 MB (perkiraan)",
+        description = "Kali Linux NetHunter rootfs minimal (arm64 & armhf) untuk mode tanpa root, dengan apt."
     )
 }
 
@@ -78,13 +121,19 @@ data class RootfsEnvironmentState(
     val isFilesDirExecBlocked: Boolean = false,
     val isShizukuInstalled: Boolean = false,
     val isAvfTerminalInstalled: Boolean = false,
-    val ubuntuStatus: DistroStatus = DistroStatus(LinuxDistro.UBUNTU),
-    val alpineStatus: DistroStatus = DistroStatus(LinuxDistro.ALPINE),
+    val statuses: Map<LinuxDistro, DistroStatus> = emptyMap(),
+    val phantom: PhantomState = PhantomState(),
+    val keepAliveRunning: Boolean = false,
     val isBusy: Boolean = false,
     val progressFraction: Float? = null,
     val progressMessage: String = "",
     val lastError: String? = null
 ) {
+    fun statusOf(distro: LinuxDistro): DistroStatus = statuses[distro] ?: DistroStatus(distro)
+
+    val ubuntuStatus: DistroStatus get() = statusOf(LinuxDistro.UBUNTU)
+    val alpineStatus: DistroStatus get() = statusOf(LinuxDistro.ALPINE)
+
     val preferredLinuxBackend: LinuxBackend
         get() = when {
             isRootAvailable -> LinuxBackend.ROOT_CHROOT
@@ -94,10 +143,10 @@ data class RootfsEnvironmentState(
 }
 
 /** Arsitektur rootfs Linux yang cocok dengan ABI perangkat. */
-internal enum class RootfsArch(val ubuntu: String, val alpine: String) {
-    ARM64(ubuntu = "arm64", alpine = "aarch64"),   // arm64-v8a (armv8a)
-    ARMHF(ubuntu = "armhf", alpine = "armv7"),     // armeabi-v7a (armv7a)
-    AMD64(ubuntu = "amd64", alpine = "x86_64")     // hanya untuk emulator/pengembangan
+internal enum class RootfsArch(val ubuntu: String, val alpine: String, val lxc: String, val kali: String) {
+    ARM64(ubuntu = "arm64", alpine = "aarch64", lxc = "arm64", kali = "arm64"),   // arm64-v8a (armv8a)
+    ARMHF(ubuntu = "armhf", alpine = "armv7", lxc = "armhf", kali = "armhf"),     // armeabi-v7a (armv7a)
+    AMD64(ubuntu = "amd64", alpine = "x86_64", lxc = "amd64", kali = "amd64")     // hanya untuk emulator/pengembangan
 }
 
 /** Memilih arsitektur rootfs dari daftar ABI perangkat (urutan = prioritas Android). */
@@ -149,8 +198,11 @@ class LinuxRootfsManager(private val context: Context) {
             isFilesDirExecBlocked = wxBlocked,
             isShizukuInstalled = shizukuInstalled,
             isAvfTerminalInstalled = avfInstalled,
-            ubuntuStatus = inspectDistro(LinuxDistro.UBUNTU),
-            alpineStatus = inspectDistro(LinuxDistro.ALPINE)
+            statuses = LinuxDistro.entries
+                .filter { it != LinuxDistro.ANDROID_SH }
+                .associateWith { inspectDistro(it) },
+            phantom = PhantomProcessGuard(context).inspect(),
+            keepAliveRunning = SessionKeepAliveService.running
         )
     }
 
@@ -183,7 +235,7 @@ class LinuxRootfsManager(private val context: Context) {
     private fun countDistroPackages(distro: LinuxDistro, dir: File): Int {
         return runCatching {
             when (distro) {
-                LinuxDistro.UBUNTU -> {
+                LinuxDistro.UBUNTU, LinuxDistro.DEBIAN, LinuxDistro.KALI -> {
                     val status = File(dir, "var/lib/dpkg/status")
                     if (!status.exists()) 0
                     else status.useLines { lines -> lines.count { it.startsWith("Package: ") } }
@@ -193,7 +245,9 @@ class LinuxRootfsManager(private val context: Context) {
                     if (!installed.exists()) 0
                     else installed.useLines { lines -> lines.count { it.startsWith("P:") } }
                 }
-                LinuxDistro.ANDROID_SH -> 0
+                LinuxDistro.ARCH ->
+                    File(dir, "var/lib/pacman/local").list()?.count { it != "ALPM_DB_VERSION" } ?: 0
+                LinuxDistro.FEDORA, LinuxDistro.ANDROID_SH -> 0 // rpmdb (sqlite) tidak dibaca
             }
         }.getOrDefault(0)
     }
@@ -205,11 +259,14 @@ class LinuxRootfsManager(private val context: Context) {
         runCatching {
             val arch = detectRootfsArch(Build.SUPPORTED_ABIS)
                 ?: error("ABI perangkat tidak didukung: ${Build.SUPPORTED_ABIS.joinToString()}")
-            val (archiveUrl, displayFilename) = resolveOfficialArchiveUrl(distro, arch)
-            onProgress(null, "Menghubungi mirror resmi untuk $displayFilename...")
+            if (distro.arm64Only && arch == RootfsArch.ARMHF) {
+                error("${distro.displayName} hanya tersedia untuk arm64-v8a. Di perangkat armeabi-v7a gunakan Alpine, Debian, atau Kali.")
+            }
+            onProgress(null, "Menghubungi mirror resmi untuk ${distro.displayName}...")
+            val source = resolveSource(distro, arch)
 
-            val archiveFile = File(context.cacheDir, displayFilename)
-            downloadFile(archiveUrl, archiveFile) { fraction, downloaded, total ->
+            val archiveFile = File(context.cacheDir, "${distro.id}-${source.filename}")
+            downloadFile(source.url, archiveFile) { fraction, downloaded, total ->
                 val pct = if (total > 0) "${(fraction * 100).toInt()}%" else ""
                 val msg = if (total > 0) {
                     "Mengunduh ${distro.displayName}: ${SystemIntegrationHelper.formatBytes(downloaded)} / ${SystemIntegrationHelper.formatBytes(total)} $pct"
@@ -219,24 +276,20 @@ class LinuxRootfsManager(private val context: Context) {
                 onProgress(fraction.takeIf { total > 0 }, msg)
             }
 
-            onProgress(null, "Memverifikasi SHA-256 $displayFilename...")
             try {
-                val expectedSha256 = resolveExpectedSha256(distro, archiveUrl, displayFilename)
+                onProgress(null, "Memverifikasi SHA-256 ${source.filename}...")
+                val expectedSha256 = resolveExpectedSha256(source)
                 val actualSha256 = computeSha256(archiveFile)
                 if (!actualSha256.equals(expectedSha256, ignoreCase = true)) {
                     error(
-                        "SHA-256 tidak cocok untuk $displayFilename. " +
+                        "SHA-256 tidak cocok untuk ${source.filename}. " +
                             "Diharapkan $expectedSha256, didapat $actualSha256. Instalasi dibatalkan."
                     )
                 }
-            } catch (t: Throwable) {
+                extractArchive(archiveFile, distro, onProgress)
+            } finally {
                 archiveFile.delete()
-                throw t
             }
-
-            onProgress(null, "Mengekstrak rootfs ${distro.displayName} (tar -xzf)...")
-            extractTarGzIntoDistro(archiveFile, distro)
-            archiveFile.delete()
             configureBaseSystemFiles(distro)
 
             val status = inspectDistro(distro)
@@ -268,9 +321,11 @@ class LinuxRootfsManager(private val context: Context) {
                 }
             } ?: error("Tidak dapat membaca file yang dipilih.")
 
-            onProgress(null, "Mengekstrak arsip ke ${distro.displayName}...")
-            extractTarGzIntoDistro(archiveFile, distro)
-            archiveFile.delete()
+            try {
+                extractArchive(archiveFile, distro, onProgress)
+            } finally {
+                archiveFile.delete()
+            }
             configureBaseSystemFiles(distro)
 
             val status = inspectDistro(distro)
@@ -377,7 +432,7 @@ class LinuxRootfsManager(private val context: Context) {
                 $rootPath
 
                 Untuk menjalankan bash/apt TANPA ROOT di Android ${Build.VERSION.RELEASE}:
-                1. (Direkomendasikan) Taruh binary libproot.so (+ libproot-loader.so & libtalloc.so)
+                1. (Direkomendasikan) Taruh binary libproot.so (+ libproot-loader.so)
                    ke app/src/main/jniLibs/${Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"}/ lalu build APK.
                 2. (Alternatif via Wireless ADB) Push proot ke /data/local/tmp/proot && chmod 755.
                 3. (Android 15+/16) Aktifkan VM Debian resmi (AVF) di Developer Options.
@@ -464,75 +519,116 @@ class LinuxRootfsManager(private val context: Context) {
         return result
     }
 
-    private fun resolveOfficialArchiveUrl(distro: LinuxDistro, arch: RootfsArch): Pair<String, String> {
-        return when (distro) {
-            LinuxDistro.UBUNTU -> {
-                val archName = arch.ubuntu
-                val indexUrl = "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/"
-                val html = runCatching { fetchText(indexUrl) }.getOrDefault("")
-                val regex = Regex("""ubuntu-base-24\.04(?:\.\d+)?-base-$archName\.tar\.gz""")
-                val found = regex.findAll(html)
-                    .map { it.value }
-                    .distinct()
-                    .sortedDescending()
-                    .firstOrNull()
-                val filename = when {
-                    found != null -> found
-                    // armhf belum terverifikasi tersedia: jangan menebak nama berkas.
-                    arch == RootfsArch.ARMHF -> error(
-                        "Ubuntu 24.04 armhf tidak ditemukan di mirror resmi. " +
-                            "Gunakan Alpine (armv7) atau impor rootfs Debian armhf."
-                    )
-                    else -> "ubuntu-base-24.04-base-$archName.tar.gz"
-                }
-                (indexUrl + filename) to filename
+    private fun resolveSource(distro: LinuxDistro, arch: RootfsArch): ArchiveSource = when (distro) {
+        LinuxDistro.UBUNTU -> {
+            val archName = arch.ubuntu
+            val indexUrl = "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/"
+            val html = runCatching { fetchText(indexUrl) }.getOrDefault("")
+            val regex = Regex("""ubuntu-base-24\.04(?:\.\d+)?-base-$archName\.tar\.gz""")
+            val found = regex.findAll(html)
+                .map { it.value }
+                .distinct()
+                .sortedDescending()
+                .firstOrNull()
+            val filename = when {
+                found != null -> found
+                // armhf belum terverifikasi tersedia: jangan menebak nama berkas.
+                arch == RootfsArch.ARMHF -> error(
+                    "Ubuntu 24.04 armhf tidak ditemukan di mirror resmi. " +
+                        "Gunakan Alpine (armv7), Debian (armhf), atau impor rootfs armhf."
+                )
+                else -> "ubuntu-base-24.04-base-$archName.tar.gz"
             }
-            LinuxDistro.ALPINE -> {
-                val archName = arch.alpine
-                val indexUrl = "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/$archName/"
-                val html = runCatching { fetchText(indexUrl) }.getOrDefault("")
-                val regex = Regex("""alpine-minirootfs-\d+\.\d+\.\d+-$archName\.tar\.gz""")
-                val filename = regex.findAll(html)
-                    .map { it.value }
-                    .distinct()
-                    .sortedDescending()
-                    .firstOrNull()
-                    ?: "alpine-minirootfs-3.21.0-$archName.tar.gz"
-                (indexUrl + filename) to filename
-            }
-            LinuxDistro.ANDROID_SH -> error("Android /sh adalah bawaan sistem.")
+            ArchiveSource(indexUrl + filename, filename, ChecksumSource.SumsFile(indexUrl + "SHA256SUMS", filename))
         }
+        LinuxDistro.ALPINE -> {
+            val archName = arch.alpine
+            val indexUrl = "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/$archName/"
+            val html = runCatching { fetchText(indexUrl) }.getOrDefault("")
+            val regex = Regex("""alpine-minirootfs-\d+\.\d+\.\d+-$archName\.tar\.gz""")
+            val filename = regex.findAll(html)
+                .map { it.value }
+                .distinct()
+                .sortedDescending()
+                .firstOrNull()
+                ?: "alpine-minirootfs-3.21.0-$archName.tar.gz"
+            ArchiveSource(indexUrl + filename, filename, ChecksumSource.Sidecar("$indexUrl$filename.sha256"))
+        }
+        LinuxDistro.DEBIAN, LinuxDistro.ARCH, LinuxDistro.FEDORA -> resolveLxcSource(distro, arch)
+        LinuxDistro.KALI -> resolveKaliSource(arch)
+        LinuxDistro.ANDROID_SH -> error("Android /sh adalah bawaan sistem.")
+    }
+
+    /**
+     * Image rootfs LXC resmi (images.linuxcontainers.org). Nama build terbaru dicari lewat
+     * `meta/1.0/index-system` (fallback: listing direktori), bukan ditebak; checksum diambil dari
+     * `SHA256SUMS` pada direktori build yang sama.
+     */
+    private fun resolveLxcSource(distro: LinuxDistro, arch: RootfsArch): ArchiveSource {
+        val lxcName = when (distro) {
+            LinuxDistro.DEBIAN -> "debian"
+            LinuxDistro.ARCH -> "archlinux"
+            LinuxDistro.FEDORA -> "fedora"
+            else -> error("Bukan distro LXC: ${distro.displayName}")
+        }
+        val base = RootfsSources.LXC_BASE
+        val index = runCatching { fetchText("$base/meta/1.0/index-system", timeoutMs = 30_000) }.getOrNull()
+        val release = when (distro) {
+            LinuxDistro.DEBIAN -> "bookworm"
+            LinuxDistro.ARCH -> "current"
+            else -> index?.let { RootfsSources.latestNumericRelease(it, lxcName, arch.lxc) }
+                ?: runCatching { RootfsSources.highestNumericDirFromListing(fetchText("$base/images/$lxcName/")) }.getOrNull()
+                ?: error("Tidak dapat menentukan rilis ${distro.displayName} dari server image LXC ($base). Periksa koneksi atau impor rootfs manual.")
+        }
+        val buildBase = index
+            ?.let { RootfsSources.latestLxcBuildPath(it, lxcName, release, arch.lxc) }
+            ?.let { base + it }
+            ?: run {
+                val dirUrl = "$base/images/$lxcName/$release/${arch.lxc}/default/"
+                val html = runCatching { fetchText(dirUrl) }.getOrNull()
+                    ?: error("Image ${distro.displayName} untuk ${arch.lxc} tidak ditemukan di server image LXC ($base).")
+                val dir = RootfsSources.latestBuildDirFromListing(html)
+                    ?: error("Tidak ada build ${distro.displayName} untuk ${arch.lxc} di server image LXC.")
+                "$dirUrl$dir/"
+            }
+        return ArchiveSource(
+            url = buildBase + "rootfs.tar.xz",
+            filename = "rootfs.tar.xz",
+            checksum = ChecksumSource.SumsFile(buildBase + "SHA256SUMS", "rootfs.tar.xz")
+        )
+    }
+
+    /** Kali NetHunter rootfs minimal; nama berkas dicari di SHA256SUMS resmi (bukan ditebak). */
+    private fun resolveKaliSource(arch: RootfsArch): ArchiveSource {
+        val sumsUrl = RootfsSources.KALI_NETHUNTER_BASE + "SHA256SUMS"
+        val text = runCatching { fetchText(sumsUrl, timeoutMs = 30_000) }
+            .getOrElse { error("Tidak dapat mengambil daftar checksum Kali: $sumsUrl (${it.message})") }
+        val name = RootfsSources.findKaliMinimal(RootfsSources.parseSha256Sums(text), arch.kali)
+            ?: error("Rootfs Kali NetHunter minimal untuk ${arch.kali} tidak ada di daftar checksum resmi. Impor arsip secara manual.")
+        return ArchiveSource(RootfsSources.KALI_NETHUNTER_BASE + name, name, ChecksumSource.SumsFile(sumsUrl, name))
     }
 
     /**
      * Mengambil checksum SHA-256 resmi dari mirror yang sama dengan arsipnya.
-     * - Ubuntu: berkas `SHA256SUMS` di direktori rilis.
-     * - Alpine: berkas `<arsip>.sha256` di samping arsip.
      * Gagal mengambil checksum = instalasi dibatalkan (tidak memasang arsip tanpa verifikasi).
      */
-    private fun resolveExpectedSha256(distro: LinuxDistro, archiveUrl: String, filename: String): String {
+    private fun resolveExpectedSha256(source: ArchiveSource): String {
         val hex64 = Regex("[0-9a-fA-F]{64}")
-        val hash = when (distro) {
-            LinuxDistro.UBUNTU -> {
-                val sumsUrl = archiveUrl.substringBeforeLast('/') + "/SHA256SUMS"
-                val sums = runCatching { fetchText(sumsUrl) }
-                    .getOrElse { error("Tidak dapat mengambil SHA256SUMS: $sumsUrl (${it.message})") }
-                sums.lineSequence()
-                    .map { it.trim().split(Regex("\\s+")) }
-                    .firstOrNull { it.size >= 2 && it[1].removePrefix("*") == filename }
-                    ?.get(0)
-                    ?: error("SHA256SUMS tidak memuat entri untuk $filename")
+        val hash = when (val c = source.checksum) {
+            is ChecksumSource.SumsFile -> {
+                val text = runCatching { fetchText(c.url, timeoutMs = 30_000) }
+                    .getOrElse { error("Tidak dapat mengambil daftar checksum: ${c.url} (${it.message})") }
+                RootfsSources.parseSha256Sums(text)[c.entryName]
+                    ?: error("Daftar checksum tidak memuat entri untuk ${c.entryName}")
             }
-            LinuxDistro.ALPINE -> {
-                val sumUrl = "$archiveUrl.sha256"
-                val text = runCatching { fetchText(sumUrl) }
-                    .getOrElse { error("Tidak dapat mengambil checksum: $sumUrl (${it.message})") }
+            is ChecksumSource.Sidecar -> {
+                val text = runCatching { fetchText(c.url) }
+                    .getOrElse { error("Tidak dapat mengambil checksum: ${c.url} (${it.message})") }
                 text.trim().split(Regex("\\s+")).firstOrNull()
-                    ?: error("Berkas checksum kosong: $sumUrl")
+                    ?: error("Berkas checksum kosong: ${c.url}")
             }
-            LinuxDistro.ANDROID_SH -> error("Android /sh adalah bawaan sistem.")
         }
-        if (!hex64.matches(hash)) error("Format checksum SHA-256 tidak valid untuk $filename")
+        if (!hex64.matches(hash)) error("Format checksum SHA-256 tidak valid untuk ${source.filename}")
         return hash.lowercase()
     }
 
@@ -550,10 +646,10 @@ class LinuxRootfsManager(private val context: Context) {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun fetchText(urlString: String): String {
+    private fun fetchText(urlString: String, timeoutMs: Int = 10_000): String {
         val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000
-            readTimeout = 10_000
+            readTimeout = timeoutMs
             instanceFollowRedirects = true
         }
         return try {
@@ -604,6 +700,92 @@ class LinuxRootfsManager(private val context: Context) {
         }
     }
 
+    private enum class ArchiveKind { GZIP, XZ, UNKNOWN }
+
+    private fun sniffArchive(file: File): ArchiveKind {
+        val head = ByteArray(6)
+        val n = FileInputStream(file).use { it.read(head) }
+        return when {
+            n >= 2 && head[0] == 0x1F.toByte() && head[1] == 0x8B.toByte() -> ArchiveKind.GZIP
+            n >= 6 && head[0] == 0xFD.toByte() && head[1] == 0x37.toByte() && head[2] == 0x7A.toByte() &&
+                head[3] == 0x58.toByte() && head[4] == 0x5A.toByte() && head[5] == 0x00.toByte() -> ArchiveKind.XZ
+            else -> ArchiveKind.UNKNOWN
+        }
+    }
+
+    /** Mengekstrak .tar.gz (tar bawaan Android) atau .tar.xz (pengekstrak sendiri), dikenali dari isi berkas. */
+    private suspend fun extractArchive(
+        archive: File,
+        distro: LinuxDistro,
+        onProgress: (Float?, String) -> Unit
+    ) {
+        when (sniffArchive(archive)) {
+            ArchiveKind.GZIP -> {
+                onProgress(null, "Mengekstrak rootfs ${distro.displayName} (tar -xzf)...")
+                extractTarGzIntoDistro(archive, distro)
+            }
+            ArchiveKind.XZ -> extractTarXzIntoDistro(archive, distro, onProgress)
+            ArchiveKind.UNKNOWN -> error("Format arsip tidak dikenali. Gunakan .tar.gz atau .tar.xz.")
+        }
+        flattenSingleTopDir(rootfsDir(distro))
+    }
+
+    private suspend fun extractTarXzIntoDistro(
+        archive: File,
+        distro: LinuxDistro,
+        onProgress: (Float?, String) -> Unit
+    ) {
+        val dest = rootfsDir(distro)
+        if (dest.exists()) dest.deleteRecursively()
+        dest.mkdirs()
+        val ctx = coroutineContext
+        val total = archive.length().coerceAtLeast(1L)
+        val counting = CountingInputStream(BufferedInputStream(FileInputStream(archive), 128 * 1024))
+        var lastReportMs = 0L
+        try {
+            XZInputStream(counting, -1).use { xz ->
+                RootfsTarExtractor.extract(
+                    input = xz,
+                    destRoot = dest,
+                    fs = AndroidRootfsFsOps,
+                    checkCancelled = { ctx.ensureActive() },
+                    onEntry = { entries ->
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastReportMs > 250L) {
+                            lastReportMs = now
+                            onProgress(
+                                (counting.count.toFloat() / total.toFloat()).coerceIn(0f, 1f),
+                                "Mengekstrak ${distro.displayName}: $entries entri"
+                            )
+                        }
+                    }
+                )
+            }
+        } catch (oom: OutOfMemoryError) {
+            dest.deleteRecursively()
+            error("Memori tidak cukup untuk mendekompresi arsip .tar.xz. Tutup aplikasi lain lalu coba lagi.")
+        } catch (t: Throwable) {
+            dest.deleteRecursively() // jangan tinggalkan rootfs setengah jadi yang terbaca "terpasang"
+            throw t
+        }
+    }
+
+    /**
+     * Beberapa arsip (mis. Kali NetHunter) membungkus rootfs dalam satu direktori teratas.
+     * Bila root belum berisi etc/bin/usr tetapi tepat satu subdirektori yang berisi, isinya dinaikkan.
+     */
+    private fun flattenSingleTopDir(root: File) {
+        fun looksLikeRoot(d: File) = File(d, "etc").exists() || File(d, "bin").exists() || File(d, "usr").exists()
+        if (looksLikeRoot(root)) return
+        val children = root.listFiles() ?: return
+        val only = children.singleOrNull() ?: return
+        if (!only.isDirectory || !looksLikeRoot(only)) return
+        val tmp = File(root, ".flatten_tmp")
+        if (!only.renameTo(tmp)) return
+        tmp.listFiles()?.forEach { it.renameTo(File(root, it.name)) }
+        tmp.deleteRecursively()
+    }
+
     private fun extractTarGzIntoDistro(archive: File, distro: LinuxDistro) {
         val dest = rootfsDir(distro)
         if (dest.exists()) dest.deleteRecursively()
@@ -624,10 +806,24 @@ class LinuxRootfsManager(private val context: Context) {
     private fun configureBaseSystemFiles(distro: LinuxDistro) {
         val dest = rootfsDir(distro)
         val etc = File(dest, "etc").apply { mkdirs() }
-        runCatching {
-            File(etc, "resolv.conf").writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
-            File(etc, "hosts").writeText("127.0.0.1 localhost\n::1 localhost\n")
-            File(etc, "hostname").writeText("winmobile-${distro.id}\n")
+        // Di Debian/Fedora/Arch (rootfs LXC) berkas ini bisa berupa symlink; hapus dulu agar tidak
+        // menulis lewat symlink yang menggantung.
+        fun writeReplacing(f: File, text: String) {
+            runCatching {
+                if (java.nio.file.Files.isSymbolicLink(f.toPath())) f.delete()
+                f.writeText(text)
+            }
+        }
+        writeReplacing(File(etc, "resolv.conf"), "nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
+        writeReplacing(File(etc, "hosts"), "127.0.0.1 localhost\n::1 localhost\n")
+        writeReplacing(File(etc, "hostname"), "winmobile-${distro.id}\n")
+        if (distro.packageTool == "apt") {
+            // PRoot tidak mendukung setgroups/ganti user untuk sandbox apt (user `_apt`);
+            // tanpa ini `apt update` gagal dengan "Couldn't drop privileges".
+            runCatching {
+                val confDir = File(etc, "apt/apt.conf.d").apply { mkdirs() }
+                File(confDir, "99winmobile-proot").writeText("APT::Sandbox::User \"root\";\n")
+            }
         }
         File(dest, "root").mkdirs()
         File(dest, "tmp").mkdirs()
