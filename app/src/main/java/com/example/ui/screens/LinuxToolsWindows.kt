@@ -169,6 +169,13 @@ fun TerminalWindow(
                 "toybox",
                 "help"
             )
+            else -> listOf(
+                "cat /etc/os-release",
+                "uname -a",
+                "whoami",
+                "${activeDistro.packageTool} --version",
+                "ls -la /"
+            )
         }
     }
 
@@ -312,11 +319,18 @@ fun TerminalWindow(
                         LinuxDistro.ANDROID_SH -> true
                         LinuxDistro.UBUNTU -> ubuntuInstalled
                         LinuxDistro.ALPINE -> alpineInstalled
+                        // Distro baru: status pasang tidak diteruskan ke jendela ini; jika belum
+                        // terpasang, terminal menampilkan pesan "belum terpasang".
+                        else -> true
                     }
                     val accent = when (distro) {
                         LinuxDistro.UBUNTU -> Color(0xFFE95420)
                         LinuxDistro.ALPINE -> Color(0xFF38BDF8)
                         LinuxDistro.ANDROID_SH -> TerminalCyan
+                        LinuxDistro.DEBIAN -> Color(0xFFD70A53)
+                        LinuxDistro.ARCH -> Color(0xFF1793D1)
+                        LinuxDistro.FEDORA -> Color(0xFF51A2DA)
+                        LinuxDistro.KALI -> Color(0xFF367BF0)
                     }
                     Surface(
                         shape = RoundedCornerShape(8.dp),

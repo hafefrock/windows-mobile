@@ -21,6 +21,7 @@ import com.example.data.LinuxDistro
 import com.example.data.LinuxKernelBridge
 import com.example.data.LinuxKernelSnapshot
 import com.example.data.LinuxRootfsManager
+import com.example.data.PhantomProcessGuard
 import com.example.data.PrivilegeBridge
 import com.example.data.PrivilegeBridgeState
 import com.example.data.RootfsEnvironmentState
@@ -35,6 +36,8 @@ import com.example.data.ThemePreference
 import com.example.data.WallpaperOption
 import com.example.data.WindowSnapMode
 import com.example.service.FluentAccessibilityService
+import com.example.service.SessionKeepAliveService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +46,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 data class LauncherUiState(
@@ -600,11 +604,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun selectTerminalDistro(distro: LinuxDistro) {
         val env = _uiState.value.rootfsEnv
-        val installed = when (distro) {
-            LinuxDistro.ANDROID_SH -> true
-            LinuxDistro.UBUNTU -> env.ubuntuStatus.installed
-            LinuxDistro.ALPINE -> env.alpineStatus.installed
-        }
+        val installed = distro == LinuxDistro.ANDROID_SH || env.statusOf(distro).installed
         if (!installed) {
             openWindow(ActiveWindow.LINUX_MANAGER)
             showToast("Pasang ${distro.displayName} terlebih dahulu")
@@ -770,6 +770,49 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun exploreRootfsAt(path: String) {
         openWindow(ActiveWindow.FILE_EXPLORER)
         navigateExplorer(path)
+    }
+
+    /** True bila POST_NOTIFICATIONS (Android 13+) perlu diminta sebelum menyalakan sesi latar belakang. */
+    fun shouldAskNotificationPermission(): Boolean {
+        if (SessionKeepAliveService.running) return false
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return false
+        val ctx = getApplication<Application>()
+        return ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+
+    /** Menyalakan/mematikan Foreground Service penjaga sesi Linux. Dipanggil dari aksi pengguna di UI. */
+    fun toggleKeepAlive() {
+        val ctx = getApplication<Application>()
+        if (SessionKeepAliveService.running) {
+            SessionKeepAliveService.stop(ctx)
+        } else {
+            runCatching { SessionKeepAliveService.start(ctx) }
+                .onFailure { showToast("Gagal menyalakan layanan latar belakang: ${it.localizedMessage}") }
+        }
+        viewModelScope.launch {
+            delay(600)
+            refreshRootfsEnvironment()
+        }
+    }
+
+    fun copyAdbCommand(text: String) {
+        val cm = getApplication<Application>()
+            .getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("adb", text))
+        showToast("Perintah ADB disalin")
+    }
+
+    /** Mematikan pemantauan proses fantom lewat Settings.Global (butuh WRITE_SECURE_SETTINGS via ADB). */
+    fun applyPhantomFix() {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                PhantomProcessGuard(getApplication<Application>()).applyMonitorFix()
+            }
+            result.onSuccess { showToast("Pemantauan proses fantom dimatikan") }
+                .onFailure { showToast(it.localizedMessage ?: "Gagal mengubah pengaturan") }
+            refreshRootfsEnvironment()
+        }
     }
 
     fun launchAvfTerminal() {
