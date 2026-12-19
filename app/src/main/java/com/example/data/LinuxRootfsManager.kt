@@ -15,6 +15,7 @@ import java.io.FileOutputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import kotlin.coroutines.coroutineContext
 
 enum class LinuxDistro(
@@ -195,6 +196,21 @@ class LinuxRootfsManager(private val context: Context) {
                     "Mengunduh ${distro.displayName}: ${SystemIntegrationHelper.formatBytes(downloaded)}"
                 }
                 onProgress(fraction.takeIf { total > 0 }, msg)
+            }
+
+            onProgress(null, "Memverifikasi SHA-256 $displayFilename...")
+            try {
+                val expectedSha256 = resolveExpectedSha256(distro, archiveUrl, displayFilename)
+                val actualSha256 = computeSha256(archiveFile)
+                if (!actualSha256.equals(expectedSha256, ignoreCase = true)) {
+                    error(
+                        "SHA-256 tidak cocok untuk $displayFilename. " +
+                            "Diharapkan $expectedSha256, didapat $actualSha256. Instalasi dibatalkan."
+                    )
+                }
+            } catch (t: Throwable) {
+                archiveFile.delete()
+                throw t
             }
 
             onProgress(null, "Mengekstrak rootfs ${distro.displayName} (tar -xzf)...")
@@ -399,6 +415,52 @@ class LinuxRootfsManager(private val context: Context) {
             }
             LinuxDistro.ANDROID_SH -> error("Android /sh adalah bawaan sistem.")
         }
+    }
+
+    /**
+     * Mengambil checksum SHA-256 resmi dari mirror yang sama dengan arsipnya.
+     * - Ubuntu: berkas `SHA256SUMS` di direktori rilis.
+     * - Alpine: berkas `<arsip>.sha256` di samping arsip.
+     * Gagal mengambil checksum = instalasi dibatalkan (tidak memasang arsip tanpa verifikasi).
+     */
+    private fun resolveExpectedSha256(distro: LinuxDistro, archiveUrl: String, filename: String): String {
+        val hex64 = Regex("[0-9a-fA-F]{64}")
+        val hash = when (distro) {
+            LinuxDistro.UBUNTU -> {
+                val sumsUrl = archiveUrl.substringBeforeLast('/') + "/SHA256SUMS"
+                val sums = runCatching { fetchText(sumsUrl) }
+                    .getOrElse { error("Tidak dapat mengambil SHA256SUMS: $sumsUrl (${it.message})") }
+                sums.lineSequence()
+                    .map { it.trim().split(Regex("\\s+")) }
+                    .firstOrNull { it.size >= 2 && it[1].removePrefix("*") == filename }
+                    ?.get(0)
+                    ?: error("SHA256SUMS tidak memuat entri untuk $filename")
+            }
+            LinuxDistro.ALPINE -> {
+                val sumUrl = "$archiveUrl.sha256"
+                val text = runCatching { fetchText(sumUrl) }
+                    .getOrElse { error("Tidak dapat mengambil checksum: $sumUrl (${it.message})") }
+                text.trim().split(Regex("\\s+")).firstOrNull()
+                    ?: error("Berkas checksum kosong: $sumUrl")
+            }
+            LinuxDistro.ANDROID_SH -> error("Android /sh adalah bawaan sistem.")
+        }
+        if (!hex64.matches(hash)) error("Format checksum SHA-256 tidak valid untuk $filename")
+        return hash.lowercase()
+    }
+
+    private suspend fun computeSha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                coroutineContext.ensureActive()
+                val read = input.read(buf)
+                if (read <= 0) break
+                digest.update(buf, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun fetchText(urlString: String): String {
