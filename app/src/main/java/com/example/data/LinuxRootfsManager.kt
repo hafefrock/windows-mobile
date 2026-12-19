@@ -91,6 +91,24 @@ data class RootfsEnvironmentState(
         }
 }
 
+/** Arsitektur rootfs Linux yang cocok dengan ABI perangkat. */
+internal enum class RootfsArch(val ubuntu: String, val alpine: String) {
+    ARM64(ubuntu = "arm64", alpine = "aarch64"),   // arm64-v8a (armv8a)
+    ARMHF(ubuntu = "armhf", alpine = "armv7"),     // armeabi-v7a (armv7a)
+    AMD64(ubuntu = "amd64", alpine = "x86_64")     // hanya untuk emulator/pengembangan
+}
+
+/** Memilih arsitektur rootfs dari daftar ABI perangkat (urutan = prioritas Android). */
+internal fun detectRootfsArch(abis: Array<String>): RootfsArch? =
+    abis.firstNotNullOfOrNull { abi ->
+        when (abi.lowercase()) {
+            "arm64-v8a" -> RootfsArch.ARM64
+            "armeabi-v7a" -> RootfsArch.ARMHF
+            "x86_64" -> RootfsArch.AMD64
+            else -> null
+        }
+    }
+
 class LinuxRootfsManager(private val context: Context) {
 
     private val baseDir: File
@@ -183,8 +201,9 @@ class LinuxRootfsManager(private val context: Context) {
         onProgress: (Float?, String) -> Unit
     ): Result<DistroStatus> = withContext(Dispatchers.IO) {
         runCatching {
-            val abi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty().lowercase()
-            val (archiveUrl, displayFilename) = resolveOfficialArchiveUrl(distro, abi)
+            val arch = detectRootfsArch(Build.SUPPORTED_ABIS)
+                ?: error("ABI perangkat tidak didukung: ${Build.SUPPORTED_ABIS.joinToString()}")
+            val (archiveUrl, displayFilename) = resolveOfficialArchiveUrl(distro, arch)
             onProgress(null, "Menghubungi mirror resmi untuk $displayFilename...")
 
             val archiveFile = File(context.cacheDir, displayFilename)
@@ -384,33 +403,40 @@ class LinuxRootfsManager(private val context: Context) {
     fun buildAvfTerminalIntent(): Intent? =
         context.packageManager.getLaunchIntentForPackage(avfPackageName)
 
-    private fun resolveOfficialArchiveUrl(distro: LinuxDistro, abi: String): Pair<String, String> {
-        val isX86 = abi.contains("x86_64") || abi.contains("amd64")
+    private fun resolveOfficialArchiveUrl(distro: LinuxDistro, arch: RootfsArch): Pair<String, String> {
         return when (distro) {
             LinuxDistro.UBUNTU -> {
-                val arch = if (isX86) "amd64" else "arm64"
+                val archName = arch.ubuntu
                 val indexUrl = "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/"
                 val html = runCatching { fetchText(indexUrl) }.getOrDefault("")
-                val regex = Regex("""ubuntu-base-24\.04(?:\.\d+)?-base-$arch\.tar\.gz""")
-                val filename = regex.findAll(html)
+                val regex = Regex("""ubuntu-base-24\.04(?:\.\d+)?-base-$archName\.tar\.gz""")
+                val found = regex.findAll(html)
                     .map { it.value }
                     .distinct()
                     .sortedDescending()
                     .firstOrNull()
-                    ?: "ubuntu-base-24.04-base-$arch.tar.gz"
+                val filename = when {
+                    found != null -> found
+                    // armhf belum terverifikasi tersedia: jangan menebak nama berkas.
+                    arch == RootfsArch.ARMHF -> error(
+                        "Ubuntu 24.04 armhf tidak ditemukan di mirror resmi. " +
+                            "Gunakan Alpine (armv7) atau impor rootfs Debian armhf."
+                    )
+                    else -> "ubuntu-base-24.04-base-$archName.tar.gz"
+                }
                 (indexUrl + filename) to filename
             }
             LinuxDistro.ALPINE -> {
-                val arch = if (isX86) "x86_64" else "aarch64"
-                val indexUrl = "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/$arch/"
+                val archName = arch.alpine
+                val indexUrl = "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/$archName/"
                 val html = runCatching { fetchText(indexUrl) }.getOrDefault("")
-                val regex = Regex("""alpine-minirootfs-\d+\.\d+\.\d+-$arch\.tar\.gz""")
+                val regex = Regex("""alpine-minirootfs-\d+\.\d+\.\d+-$archName\.tar\.gz""")
                 val filename = regex.findAll(html)
                     .map { it.value }
                     .distinct()
                     .sortedDescending()
                     .firstOrNull()
-                    ?: "alpine-minirootfs-3.21.0-$arch.tar.gz"
+                    ?: "alpine-minirootfs-3.21.0-$archName.tar.gz"
                 (indexUrl + filename) to filename
             }
             LinuxDistro.ANDROID_SH -> error("Android /sh adalah bawaan sistem.")

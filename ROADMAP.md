@@ -133,7 +133,7 @@ Bagian ini sudah tersedia di kode sumber repositori:
   - Tampilkan deteksi otomatis & perintah 1-baris ADB (`device_config put activity_manager max_phantom_processes 2147483647`).
   - Jalankan *Foreground Service* khusus (`specialUse` / `systemExempted` di sideload APK) untuk menjaga sesi Linux tetap hidup di background.
 - [ ] Dukungan multi-distro tambahan (pilih varian `arm64` dan `armhf` yang tersedia): **Debian 12 Bookworm**, **Arch Linux ARM**, **Fedora Minimal** (arm64 saja), **Kali NetHunter Rootless**.
-- [ ] Pemilihan rootfs otomatis berdasarkan `Build.SUPPORTED_ABIS` (`arm64` vs `armhf`).
+- [x] Pemilihan rootfs otomatis berdasarkan `Build.SUPPORTED_ABIS` (`arm64` vs `armhf`; Alpine `aarch64`/`armv7`. Ubuntu `armhf` belum terverifikasi ada di mirror — bila tidak ditemukan, instalasi gagal dengan pesan jelas).
 
 ---
 
