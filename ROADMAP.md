@@ -124,8 +124,8 @@ Bagian ini sudah tersedia di kode sumber repositori:
   - `libtalloc.so`
 - [ ] Tempatkan ketiganya di `app/src/main/jniLibs/arm64-v8a/` dan `app/src/main/jniLibs/armeabi-v7a/` (lihat `app/src/main/jniLibs/arm64-v8a/README_PROOT.md`).
 - [ ] Pastikan binary `arm64-v8a` selaras halaman **16 KB** (`-Wl,-z,max-page-size=16384`) agar jalan di perangkat Android 15+ berpage 16 KB.
-- [ ] Tambahkan dukungan **link2symlink** di `PRoot` (`--link2symlink`) agar `dpkg`/`apt` tidak gagal saat mengekstrak *hardlink* di filesystem Android.
-- [ ] Bind-mount esensial otomatis:
+- [x] Tambahkan dukungan **link2symlink** di `PRoot` (`--link2symlink`) agar `dpkg`/`apt` tidak gagal saat mengekstrak *hardlink* di filesystem Android (flag sudah dipasang di `LinuxRootfsManager.buildProotArgs`; verifikasi nyata menunggu binary `libproot.so`).
+- [x] Bind-mount esensial otomatis:
   - `/dev`, `/dev/pts`, `/proc`, `/sys`, `/sdcard`
   - Fake `/proc/stat`, `/proc/uptime`, `/proc/version` untuk mengatasi pembatasan baca Android 10+.
   - Injeksi otomatis `/etc/resolv.conf` (`1.1.1.1`, `8.8.8.8`), `/etc/hosts`, dan variabel `LANG=C.UTF-8`, `PATH`, `HOME=/root`.
