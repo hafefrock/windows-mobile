@@ -70,6 +70,16 @@ private val UbuntuOrange = Color(0xFFE95420)
 private val UbuntuAubergine = Color(0xFF77216F)
 private val AlpineBlue = Color(0xFF0D597F)
 
+private fun distroBrandColor(distro: LinuxDistro): Color = when (distro) {
+    LinuxDistro.ANDROID_SH -> Color(0xFF3DDC84)
+    LinuxDistro.UBUNTU -> UbuntuOrange
+    LinuxDistro.ALPINE -> AlpineBlue
+    LinuxDistro.DEBIAN -> Color(0xFFD70A53)
+    LinuxDistro.ARCH -> Color(0xFF1793D1)
+    LinuxDistro.FEDORA -> Color(0xFF51A2DA)
+    LinuxDistro.KALI -> Color(0xFF367BF0)
+}
+
 @Composable
 fun LinuxRootfsWindow(
     env: RootfsEnvironmentState,
@@ -230,31 +240,26 @@ fun LinuxRootfsWindow(
                     }
                 }
 
-                // Ubuntu 24.04 Base Card
-                DistroCard(
-                    status = env.ubuntuStatus,
-                    brandColor = UbuntuOrange,
-                    description = "Ubuntu Base resmi dari Canonical dengan bash & apt package manager. Tanpa Termux.",
-                    busy = env.isBusy,
-                    onDownload = { onDownloadDistro(LinuxDistro.UBUNTU) },
-                    onImport = { onImportArchive(LinuxDistro.UBUNTU) },
-                    onOpenTerminal = { onOpenTerminalDistro(LinuxDistro.UBUNTU) },
-                    onExplore = { onExploreRootfs(env.ubuntuStatus.rootfsPath) },
-                    onRemove = { onRemoveDistro(LinuxDistro.UBUNTU) }
-                )
-
-                // Alpine Linux Card
-                DistroCard(
-                    status = env.alpineStatus,
-                    brandColor = AlpineBlue,
-                    description = "Linux super ringan (~4 MB) dengan musl libc & apk package manager. Cocok untuk pengujian cepat.",
-                    busy = env.isBusy,
-                    onDownload = { onDownloadDistro(LinuxDistro.ALPINE) },
-                    onImport = { onImportArchive(LinuxDistro.ALPINE) },
-                    onOpenTerminal = { onOpenTerminalDistro(LinuxDistro.ALPINE) },
-                    onExplore = { onExploreRootfs(env.alpineStatus.rootfsPath) },
-                    onRemove = { onRemoveDistro(LinuxDistro.ALPINE) }
-                )
+                // Kartu semua distro (Ubuntu, Alpine, Debian, Arch, Fedora, Kali)
+                LinuxDistro.entries.filter { it != LinuxDistro.ANDROID_SH }.forEach { distro ->
+                    val status = env.statusOf(distro)
+                    val unsupportedAbi = distro.arm64Only && !env.cpuAbi.startsWith("arm64")
+                    DistroCard(
+                        status = status,
+                        brandColor = distroBrandColor(distro),
+                        description = if (unsupportedAbi) {
+                            "${distro.description} Tidak tersedia untuk ABI ${env.cpuAbi}; gunakan Alpine/Debian."
+                        } else {
+                            distro.description
+                        },
+                        busy = env.isBusy,
+                        onDownload = { onDownloadDistro(distro) },
+                        onImport = { onImportArchive(distro) },
+                        onOpenTerminal = { onOpenTerminalDistro(distro) },
+                        onExplore = { onExploreRootfs(status.rootfsPath) },
+                        onRemove = { onRemoveDistro(distro) }
+                    )
+                }
 
                 // Non-Root PRoot Helper Card
                 FluentSectionCard {
