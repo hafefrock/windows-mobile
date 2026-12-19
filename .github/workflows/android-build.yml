@@ -28,8 +28,10 @@ jobs:
 
       - name: Terima lisensi SDK & pasang NDK (disiapkan untuk modul native Phase 1+)
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "ndk;${NDK_VERSION}" "cmake;3.22.1"
+          SDKM=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -path "*bin*" | head -n 1)
+          echo "sdkmanager: $SDKM"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "ndk;${NDK_VERSION}" "cmake;3.22.1"
 
       - uses: gradle/actions/setup-gradle@v4
 
