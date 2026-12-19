@@ -12,9 +12,27 @@ Dokumen ini adalah peta jalan rekayasa (**engineering roadmap**) lengkap untuk m
 |---|---|---|---|---|---|
 | **L1 — User Space** | `PRoot` (`libproot.so` + `libtalloc.so`) | Tidak | Sedang (overhead `ptrace`) | `apt`, `bash`, `python`, `node`, X11/Wayland GUI, **tanpa `systemd`** | Tidak bisa `mount`, `iptables`, Docker daemon, atau ubah `/system` |
 | **L2 — Elevated Non-Root** | **ADB Wireless / Shizuku** + `PRoot` | Tidak | Sedang | Grant izin otomatis, matikan *Phantom Process Killer*, jalankan `proot` di `/data/local/tmp` | Tetap di bawah SELinux `shell` UID 2000 |
-| **L3 — Virtualisasi Resmi** | **Android Virtualization Framework (AVF / pKVM)** | Tidak (Android 15/16+, SoC didukung) | **Sangat Cepat (near-native)** | **Kernel Linux sendiri**, **`systemd` asli**, `apt`, **Docker**, Wayland/VirGL | Hanya perangkat yang mengaktifkan `pKVM`/Linux Terminal |
+| **L3 — Virtualisasi Resmi** | **Android Virtualization Framework (AVF / pKVM)** | Tidak (Android 15/16+, SoC didukung) | **Sangat Cepat (near-native)** | **Kernel Linux sendiri**, **`systemd` asli**, `apt`, **Docker**, Wayland/VirGL | Hanya perangkat `arm64-v8a` yang mengaktifkan `pKVM`/Linux Terminal |
 | **L4 — Rooted Linux** | **`su` + `chroot` / `unshare` / LXC** | Ya (Magisk / KernelSU / APatch) | **Sangat Cepat (native syscall)** | Hampir penuh: `mount`, jaringan, `udev` terbatas, GUI cepat | Bergantung dukungan namespace di kernel vendor |
 | **L5 — Custom Kernel / ROM** | Kernel Android custom (Docker, KVM, binder, Wayland) | Ya (Bootloader Unlock) | **Penuh 100%** | Docker, `systemd`, Podman, BPF, GPU accel penuh | Perangkat spesifik & berisiko *bootloop* |
+
+---
+
+## 1A. Target ABI & Perangkat
+
+Windows Mobile menargetkan **dua ABI ARM saja**:
+
+| ABI Android | Arsitektur | Triple Rust | Rootfs Linux | Peran |
+|---|---|---|---|---|
+| `arm64-v8a` | ARMv8-A (64-bit, **armv8a**) | `aarch64-linux-android` | `arm64` / `aarch64` | **Utama** — semua fitur (L1–L5, AVF, Turnip/Zink, Box64/FEX, Wine) |
+| `armeabi-v7a` | ARMv7-A (32-bit, **armv7a**) | `armv7-linux-androideabi` | `armhf` (Debian, Alpine `armv7`, Arch ARM `armv7h`) | **Kompatibilitas** — HP lama; mode PRoot/PTY/GUI dasar |
+
+Konsekuensi untuk perencanaan:
+- Semua binary native (`libproot.so`, `libproot-loader.so`, `libtalloc.so`, `native-pty`, `display-server`, `winmobile-daemon`) **wajib dibangun untuk kedua ABI** dan ditempatkan di `jniLibs/arm64-v8a/` serta `jniLibs/armeabi-v7a/`.
+- Target `x86_64` / `x86` **tidak dipakai** (bukan target rilis).
+- Fitur yang **hanya tersedia di `arm64-v8a`**: AVF/pKVM (Phase 5), Box64/FEX-Emu & Wine/DXVK (Phase 8), serta Mesa Turnip/Zink (Phase 6). Di `armeabi-v7a` fitur ini disembunyikan di UI atau diganti fallback (QEMU TCG, `llvmpipe`).
+- Perangkat `armeabi-v7a` cukup menjalankan rootfs `armhf` (Debian 12 / Alpine). Ketersediaan rootfs Ubuntu 24.04 `armhf` harus diverifikasi sebelum dijadikan opsi.
+- Deteksi ABI saat runtime via `Build.SUPPORTED_ABIS` agar aplikasi memilih rootfs dan binary yang sesuai.
 
 ---
 
@@ -70,34 +88,42 @@ Bagian ini sudah tersedia di kode sumber repositori:
 - [x] Pengelola RootFS dasar Ubuntu 24.04 Base & Alpine Linux + deteksi `libproot.so`, `su`, Shizuku, dan AVF (`LinuxRootfsManager.kt`).
 - [x] Pusat Izin Sistem maksimal (`SpecialPermissionsManager.kt`, `PrivilegeBridge.kt`, `FluentAccessibilityService.kt`).
 - [x] Konfigurasi Gradle & Manifest W^X (`useLegacyPackaging = true`, `extractNativeLibs="true"`).
+- [x] GitHub Actions `android-build.yml`: build APK debug otomatis + unggah artifact (berhasil dijalankan).
 
 ---
 
 ## 4. Peta Jalan Pengembangan (Phase 0 – Phase 8)
 
+> **Aturan:** setiap pekerjaan yang sudah selesai **wajib dicentang** (`[x]`) di dokumen ini pada commit yang sama dengan pekerjaannya. Item yang belum selesai tetap `[ ]`.
+
 ### Phase 0 — Setup Repositori GitHub, CI/CD & NDK
 **Tujuan:** Menyiapkan fondasi build multi-bahasa (Kotlin + C/C++ + Rust) yang otomatis terkompilasi di GitHub Actions.
 
-- [ ] Tambahkan GitHub Actions (`.github/workflows/android-build.yml`) untuk build APK debug/release + cache Gradle & Cargo.
-- [ ] Pasang **Android NDK r27+**, **CMake 3.22+**, dan **`cargo-ndk`** di pipeline CI.
+- [x] Tambahkan GitHub Actions (`.github/workflows/android-build.yml`) untuk build APK debug + cache Gradle.
+- [ ] Tambahkan job build APK **release** (ditunda — belum mau rilis).
+- [x] Pasang **Android NDK r27+** dan **CMake 3.22+** di pipeline CI.
+- [ ] Pasang **`cargo-ndk`** + target Rust `aarch64-linux-android` & `armv7-linux-androideabi` di pipeline CI (menunggu crate `winmobile-daemon`).
+- [ ] Batasi ABI di `app/build.gradle.kts`: `ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }` (atau `splits.abi`) sehingga hanya ARM yang dibangun.
+- [ ] Bangun APK per-ABI (`arm64-v8a`, `armeabi-v7a`, plus universal) di CI.
 - [ ] Buat struktur modul baru:
   - `native-pty/` (C/C++ NDK: PTY + terminal engine)
-  - `native-proot/` (skrip build `libproot.so`, `libproot-loader.so`, `libtalloc.so` untuk `arm64-v8a` & `x86_64`)
+  - `native-proot/` (skrip build `libproot.so`, `libproot-loader.so`, `libtalloc.so` untuk `arm64-v8a` & `armeabi-v7a`)
   - `winmobile-daemon/` (crate Rust untuk IPC, download + SHA-256, ekstraksi rootfs, supervisor proses)
   - `display-server/` (C/C++: Wayland compositor atau X11 server di atas `SurfaceView`)
 - [ ] Tambahkan **SHA-256 verification** untuk setiap image rootfs resmi yang diunduh di `LinuxRootfsManager.kt`.
-- [ ] Konfigurasi signing release melalui GitHub Secrets (jangan pernah *commit* keystore produksi).
+- [ ] (Ditunda bersama job release) Konfigurasi signing release melalui GitHub Secrets (jangan pernah *commit* keystore produksi).
 
 ---
 
 ### Phase 1 — Engine PRoot Native Asli (Tanpa Root, Android 10–16)
 **Tujuan:** Ubuntu 24.04 / Alpine / Debian benar-benar bisa menjalankan `bash`, `apt update`, `python3`, `git`, `gcc`, `node` di HP non-root tanpa Termux.
 
-- [ ] Bangun 3 binary native `arm64-v8a` dari sumber resmi (atau patch kompatibilitas Android Bionic):
+- [ ] Bangun 3 binary native untuk **`arm64-v8a` dan `armeabi-v7a`** dari sumber resmi (atau patch kompatibilitas Android Bionic):
   - `libproot.so`
   - `libproot-loader.so`
   - `libtalloc.so`
-- [ ] Tempatkan ketiganya di `app/src/main/jniLibs/arm64-v8a/` (lihat `app/src/main/jniLibs/arm64-v8a/README_PROOT.md`).
+- [ ] Tempatkan ketiganya di `app/src/main/jniLibs/arm64-v8a/` dan `app/src/main/jniLibs/armeabi-v7a/` (lihat `app/src/main/jniLibs/arm64-v8a/README_PROOT.md`).
+- [ ] Pastikan binary `arm64-v8a` selaras halaman **16 KB** (`-Wl,-z,max-page-size=16384`) agar jalan di perangkat Android 15+ berpage 16 KB.
 - [ ] Tambahkan dukungan **link2symlink** di `PRoot` (`--link2symlink`) agar `dpkg`/`apt` tidak gagal saat mengekstrak *hardlink* di filesystem Android.
 - [ ] Bind-mount esensial otomatis:
   - `/dev`, `/dev/pts`, `/proc`, `/sys`, `/sdcard`
@@ -106,7 +132,8 @@ Bagian ini sudah tersedia di kode sumber repositori:
 - [ ] Tangani **Android 12–16 Phantom Process Killer** (`max_phantom_processes`):
   - Tampilkan deteksi otomatis & perintah 1-baris ADB (`device_config put activity_manager max_phantom_processes 2147483647`).
   - Jalankan *Foreground Service* khusus (`specialUse` / `systemExempted` di sideload APK) untuk menjaga sesi Linux tetap hidup di background.
-- [ ] Dukungan multi-distro tambahan: **Debian 12 Bookworm**, **Arch Linux ARM**, **Fedora Minimal**, **Kali NetHunter Rootless**.
+- [ ] Dukungan multi-distro tambahan (pilih varian `arm64` dan `armhf` yang tersedia): **Debian 12 Bookworm**, **Arch Linux ARM**, **Fedora Minimal** (arm64 saja), **Kali NetHunter Rootless**.
+- [ ] Pemilihan rootfs otomatis berdasarkan `Build.SUPPORTED_ABIS` (`arm64` vs `armhf`).
 
 ---
 
@@ -148,6 +175,8 @@ Bagian ini sudah tersedia di kode sumber repositori:
 ### Phase 5 — Virtualisasi Kernel Asli (AVF / pKVM & QEMU)
 **Tujuan:** Menjalankan **kernel Linux asli** dengan **`systemd`**, **Docker**, **Podman**, dan isolasi penuh tanpa root!
 
+> AVF/pKVM hanya untuk `arm64-v8a`. Di `armeabi-v7a` hanya fallback QEMU TCG (tanpa KVM).
+
 - [ ] Integrasi **Android Virtualization Framework (AVF)** di Android 15/16+ (untuk perangkat yang mendukung `pKVM`/VirtualizationService):
   - Kelola VM Debian/Ubuntu langsung dari jendela **Linux Manager** Windows Mobile.
   - Jembatani SSH/vsock lokal ke Terminal & File Explorer Windows Mobile.
@@ -164,7 +193,7 @@ Bagian ini sudah tersedia di kode sumber repositori:
   - **Opsi A (Cepat & Stabil): Embedded X11 Server** (arsitektur ala `Termux:X11` / `Xlorie`) di atas `SurfaceView` + `AHardwareBuffer` — bisa dirender langsung ke jendela *floating/maximized/snap* Windows Mobile!
   - **Opsi B (Modern): Wayland Compositor** (`wlroots` / `Smithay` di Rust) agar setiap aplikasi Linux menjadi **jendela independen (Seamless Mode)** di desktop Windows Mobile (bisa di-drag, di-snap kiri/kanan, dan muncul di taskbar Windows Mobile!).
 - [ ] **Akselerasi GPU Hardware**:
-  - **Snapdragon (Adreno)**: `Mesa Turnip` (Vulkan driver) + **`Zink`** (OpenGL di atas Vulkan) untuk akselerasi grafis tanpa root.
+  - **Snapdragon (Adreno, `arm64-v8a`)**: `Mesa Turnip` (Vulkan driver) + **`Zink`** (OpenGL di atas Vulkan) untuk akselerasi grafis tanpa root.
   - **Fallback Universal (Mali/PowerVR/Exynos/Dimensity)**: **`VirGL`** (`virgl_test_server_android`) atau `ANGLE` / `llvmpipe`.
 - [ ] Input bridge penuh: *multi-touch → gesture/trackpad*, mouse kanan/tengah/scroll, *relative pointer* untuk game, dan *IME keyboard* Android.
 - [ ] Clipboard sync dua arah (Android ↔ X11/Wayland).
@@ -186,6 +215,8 @@ Bagian ini sudah tersedia di kode sumber repositori:
 ### Phase 8 — Emulasi x86_64 & Aplikasi Windows (Box64 / FEX-Emu / Wine)
 **Tujuan:** Menjalankan binary x86_64 Linux & aplikasi Windows `.exe` langsung dari desktop Windows Mobile.
 
+> Fase ini hanya untuk perangkat `arm64-v8a` (Box64/FEX-Emu butuh ARM 64-bit). Disembunyikan di `armeabi-v7a`.
+
 - [ ] Integrasi **Box64 / FEX-Emu** di dalam rootfs ARM64 Ubuntu/Debian untuk menjalankan game & app Linux `amd64`.
 - [ ] Integrasi **Wine / Hangover + DXVK** (di atas **Turnip/Zink Vulkan** pada Adreno) untuk aplikasi Windows ringan `.exe`.
 - [ ] Launcher khusus `.exe` / `.AppImage` / `.deb` dari `FileExplorerWindow` dengan profil performa per aplikasi.
@@ -196,7 +227,7 @@ Bagian ini sudah tersedia di kode sumber repositori:
 
 Disarankan membagi pengembangan menjadi GitHub **Milestones**:
 
-1. `v1.1-proot-native` → Phase 0 + Phase 1 (`libproot.so` + `link2symlink` + SHA-256 + Phantom Process Killer guide)
+1. `v1.1-proot-native` → Phase 0 + Phase 1 (`libproot.so` untuk `arm64-v8a` + `armeabi-v7a`, `link2symlink`, SHA-256, Phantom Process Killer guide)
 2. `v1.2-real-pty` → Phase 2 (C/C++ `forkpty` + xterm-256color + keyboard/mouse penuh)
 3. `v1.3-rust-daemon` → Phase 3 (`winmobile-daemon` + snapshot + background sessions)
 4. `v1.4-elevated-mode` → Phase 4 (Shizuku API + `su`/`chroot`/`unshare`)
