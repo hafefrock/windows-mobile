@@ -96,43 +96,46 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 // - Dilewati per-ABI bila libproot.so sudah ada (mis. dibangun/disalin manual).
 // - Kegagalan hanya memberi peringatan agar build APK tidak ikut mati; tambahkan
 //   -PrequireProot=true untuk membuatnya gagal keras.
+// Semua nilai dibuat sebagai variabel LOKAL di dalam task (bukan properti script) supaya
+// kompatibel dengan Gradle configuration cache.
 // ---------------------------------------------------------------------------------------------
-val prootScript = rootProject.file("native-proot/build.sh")
-val prootAbis = listOf("arm64-v8a", "armeabi-v7a")
-val prootJniDir = layout.projectDirectory.dir("src/main/jniLibs").asFile
-val prootRepoRoot = rootProject.projectDir
-val prootRequired = providers.gradleProperty("requireProot").orNull == "true"
-val prootNdkVersion = "27.2.12479018"
-
 val buildNativeProot = tasks.register("buildNativeProot") {
   group = "native"
   description = "Bangun libproot.so & libproot-loader.so (arm64-v8a, armeabi-v7a) ke jniLibs."
-  onlyIf {
-    prootScript.exists() &&
-      System.getProperty("os.name").contains("Linux", ignoreCase = true) &&
-      prootAbis.any { !File(prootJniDir, "$it/libproot.so").exists() }
-  }
+
+  val script = rootProject.file("native-proot/build.sh")
+  val abis = listOf("arm64-v8a", "armeabi-v7a")
+  val jniDir = layout.projectDirectory.dir("src/main/jniLibs").asFile
+  val repoRoot = rootProject.projectDir
+  val required = providers.gradleProperty("requireProot").orNull == "true"
+  val ndkVersion = "27.2.12479018"
+  val isLinux = System.getProperty("os.name").contains("Linux", ignoreCase = true)
+
+  onlyIf { script.exists() && isLinux && abis.any { !File(jniDir, "$it/libproot.so").exists() } }
+
   doLast {
     val ndk = System.getenv("ANDROID_NDK_HOME")?.takeIf { File(it).isDirectory }
       ?: listOfNotNull(System.getenv("ANDROID_HOME"), System.getenv("ANDROID_SDK_ROOT"))
-        .map { File(it, "ndk/$prootNdkVersion") }
+        .map { File(it, "ndk/$ndkVersion") }
         .firstOrNull { it.isDirectory }
         ?.path
     if (ndk == null) {
-      val msg = "NDK $prootNdkVersion tidak ditemukan; libproot tidak dibangun."
-      if (prootRequired) throw GradleException(msg) else { logger.warn("WARN: $msg"); return@doLast }
+      val msg = "NDK $ndkVersion tidak ditemukan; libproot tidak dibangun."
+      if (required) throw GradleException(msg)
+      logger.warn("WARN: $msg")
+      return@doLast
     }
-    for (abi in prootAbis) {
-      if (File(prootJniDir, "$abi/libproot.so").exists()) continue
+    for (abi in abis) {
+      if (File(jniDir, "$abi/libproot.so").exists()) continue
       logger.lifecycle("Membangun PRoot native untuk $abi ...")
-      val pb = ProcessBuilder("bash", prootScript.path, abi)
-        .directory(prootRepoRoot)
+      val pb = ProcessBuilder("bash", script.path, abi)
+        .directory(repoRoot)
         .inheritIO()
       pb.environment()["ANDROID_NDK_HOME"] = ndk
       val code = pb.start().waitFor()
       if (code != 0) {
         val msg = "native-proot/build.sh $abi gagal (exit $code)."
-        if (prootRequired) throw GradleException(msg) else logger.warn("WARN: $msg")
+        if (required) throw GradleException(msg) else logger.warn("WARN: $msg")
       }
     }
   }
