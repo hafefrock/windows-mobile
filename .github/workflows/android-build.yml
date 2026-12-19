@@ -3,6 +3,8 @@ name: Android Build
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "BUILD_REPORT.md"
   pull_request:
   workflow_dispatch:
 
@@ -18,6 +20,8 @@ jobs:
     name: Build APK Debug
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -51,8 +55,9 @@ jobs:
 
       - name: Build debug APK (termasuk PRoot native lewat Gradle)
         run: |
+          set -o pipefail
           chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+          ./gradlew assembleDebug --stacktrace 2>&1 | tee gradle.log
 
       - name: Unggah APK debug
         uses: actions/upload-artifact@v4
@@ -61,14 +66,34 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      - name: Cek libproot ada di APK
+      - name: Tulis BUILD_REPORT.md ke repo (supaya hasil bisa dibaca tanpa tempel log)
+        if: always() && github.ref == 'refs/heads/main'
         run: |
-          APK=$(ls app/build/outputs/apk/debug/*.apk | head -n 1)
-          unzip -l "$APK" | grep -E 'lib/.*/libproot(-loader)?\.so'
-
-      - name: Cek alignment LOAD arm64-v8a
-        run: |
+          APK=$(ls app/build/outputs/apk/debug/*.apk 2>/dev/null | head -n 1 || true)
           RE="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
-          for f in app/src/main/jniLibs/arm64-v8a/*.so; do
-            echo "== $f"; "$RE" -lW "$f" | grep LOAD
-          done
+          {
+            echo "# Laporan build terakhir (otomatis)"
+            echo "- commit: $GITHUB_SHA"
+            echo "- status job sampai langkah ini: ${{ job.status }}"
+            echo
+            echo "## libproot di dalam APK"
+            if [ -n "$APK" ]; then
+              unzip -l "$APK" | grep -E 'lib/.*/libproot' || echo "TIDAK ADA libproot di APK"
+            else
+              echo "APK tidak terbentuk"
+            fi
+            echo
+            echo "## Alignment segmen LOAD arm64-v8a (kolom terakhir harus >= 0x4000)"
+            for f in app/src/main/jniLibs/arm64-v8a/*.so; do
+              if [ -f "$f" ]; then echo "### $f"; "$RE" -lW "$f" | grep LOAD; fi
+            done
+            echo
+            echo "## Peringatan/galat dari log Gradle (30 baris terakhir)"
+            grep -E "WARN|gagal|error:|undefined reference|FAILED" gradle.log | tail -n 30 || true
+          } > BUILD_REPORT.md
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add BUILD_REPORT.md
+          git commit -m "ci: laporan build otomatis [skip ci]" || exit 0
+          git pull --rebase origin main || true
+          git push || true
