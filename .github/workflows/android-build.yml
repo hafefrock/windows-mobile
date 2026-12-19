@@ -26,11 +26,10 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install NDK (disiapkan untuk modul native Phase 1+)
-        run: sdkmanager "ndk;${NDK_VERSION}" "cmake;3.22.1"
+      - name: Terima lisensi SDK & pasang NDK (disiapkan untuk modul native Phase 1+)
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "ndk;${NDK_VERSION}" "cmake;3.22.1"
 
       - uses: gradle/actions/setup-gradle@v4
 
