@@ -20,6 +20,9 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    // Target ABI: hanya ARM (armv7a = armeabi-v7a, armv8a = arm64-v8a).
+    ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
