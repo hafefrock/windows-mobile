@@ -35,6 +35,7 @@ TC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
 
 export CC="$TC/${TRIPLE}${API}-clang"
 export AR="$TC/llvm-ar"
+export NM="$TC/llvm-nm"
 export STRIP="$TC/llvm-strip"
 export CFLAGS="-fPIC -O2"
 export LDFLAGS="$EXTRA_LDFLAGS"
@@ -83,9 +84,25 @@ EOF
 make -j"$(nproc)"
 make install
 
-# Buat libtalloc.a dari objek hasil build (sama seperti Termux), lalu hapus varian .so
-# agar linker proot memilih versi statis.
-( cd bin/default && "$AR" rcu libtalloc.a talloc*.o )
+# Buat libtalloc.a dari objek hasil build, lalu hapus varian .so agar linker proot memilih
+# versi statis. Selain talloc*.o, arsip HARUS memuat objek libreplace (lib/replace) karena
+# talloc 2.5.0 memanggil rep_memset_explicit dkk. Objek dipilih lewat simbol yang
+# didefinisikannya (talloc*/rep_*), dan objek yang punya main() (program tes) dilewati.
+OBJS=()
+while IFS= read -r obj; do
+  syms="$("$NM" --defined-only "$obj" 2>/dev/null || true)"
+  if grep -qE ' [TDRBtdrb] (_?talloc|_?rep_)' <<<"$syms" && ! grep -qE ' T main$' <<<"$syms"; then
+    OBJS+=("$obj")
+  fi
+done < <(find bin/default -name '*.o' | sort)
+if [ "${#OBJS[@]}" -eq 0 ]; then
+  echo "Tidak ada objek talloc/replace ditemukan di bin/default" >&2
+  exit 1
+fi
+echo "libtalloc.a memuat ${#OBJS[@]} objek:"
+printf '  %s\n' "${OBJS[@]}"
+rm -f bin/default/libtalloc.a
+"$AR" rcs bin/default/libtalloc.a "${OBJS[@]}"
 install -Dm644 bin/default/libtalloc.a "$PREFIX/lib/libtalloc.a"
 rm -f "$PREFIX"/lib/libtalloc.so*
 
