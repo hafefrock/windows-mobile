@@ -1,0 +1,53 @@
+name: Native PRoot
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "native-proot/**"
+      - ".github/workflows/native-proot.yml"
+  pull_request:
+    paths:
+      - "native-proot/**"
+      - ".github/workflows/native-proot.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: native-proot-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NDK_VERSION: 27.2.12479018
+
+jobs:
+  proot:
+    name: Build PRoot (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pasang NDK & patchelf
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y patchelf
+          SDKM=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -path "*bin*" | head -n 1)
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "ndk;${NDK_VERSION}"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Build libproot, loader, libtalloc
+        run: |
+          chmod +x native-proot/build.sh
+          ./native-proot/build.sh "${{ matrix.abi }}"
+
+      - name: Unggah binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: proot-${{ matrix.abi }}
+          path: app/src/main/jniLibs/${{ matrix.abi }}/*.so
+          if-no-files-found: error
