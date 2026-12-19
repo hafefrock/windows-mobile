@@ -124,14 +124,14 @@ Bagian ini sudah tersedia di kode sumber repositori:
   - `libproot-loader.so`
   - `libtalloc` (di-link **statis** ke `libproot.so`, jadi tidak ada `libtalloc.so` terpisah)
 - [x] Tempatkan hasilnya di `app/src/main/jniLibs/arm64-v8a/` dan `app/src/main/jniLibs/armeabi-v7a/` (lihat `app/src/main/jniLibs/arm64-v8a/README_PROOT.md`). Task Gradle `buildNativeProot` membangunnya otomatis ke jniLibs, dan sudah terverifikasi lewat `BUILD_REPORT.md` (commit `3e09cca`): APK memuat `libproot.so` + `libproot-loader.so` untuk kedua ABI.
-- [ ] Pastikan binary `arm64-v8a` selaras halaman **16 KB** (`-Wl,-z,max-page-size=16384`) agar jalan di perangkat Android 15+ berpage 16 KB. (Flag sudah dipasang di `build.sh`. Hasil verifikasi di `BUILD_REPORT.md`: `libproot.so` lolos — semua segmen LOAD align `0x4000` — tetapi `libproot-loader.so` masih align `0x1000`. Centang setelah loader juga selaras atau terbukti tidak perlu.)
+- [ ] Pastikan binary `arm64-v8a` selaras halaman **16 KB** (`-Wl,-z,max-page-size=16384`) agar jalan di perangkat Android 15+ berpage 16 KB. (Flag sudah dipasang di `build.sh` untuk `libproot.so` dan loader (`LOADER_LDFLAGS`, commit `02b5fdc`). Hasil verifikasi lama di `BUILD_REPORT.md`: `libproot.so` lolos — semua segmen LOAD align `0x4000` — tetapi `libproot-loader.so` masih align `0x1000` (diambil sebelum flag loader dipasang). Centang setelah `BUILD_REPORT.md` di `main` menunjukkan loader juga `0x4000` atau terbukti tidak perlu.)
 - [x] Tambahkan dukungan **link2symlink** di `PRoot` (`--link2symlink`) agar `dpkg`/`apt` tidak gagal saat mengekstrak *hardlink* di filesystem Android (flag sudah dipasang di `LinuxRootfsManager.buildProotArgs`; verifikasi nyata menunggu binary `libproot.so`).
 - [x] Bind-mount esensial otomatis:
   - `/dev`, `/dev/pts`, `/proc`, `/sys`, `/sdcard`
   - Fake `/proc/stat`, `/proc/uptime`, `/proc/version` untuk mengatasi pembatasan baca Android 10+.
   - Injeksi otomatis `/etc/resolv.conf` (`1.1.1.1`, `8.8.8.8`), `/etc/hosts`, dan variabel `LANG=C.UTF-8`, `PATH`, `HOME=/root`.
-- [ ] Tangani **Android 12–16 Phantom Process Killer** (`max_phantom_processes`):
-  - Status: logika `PhantomProcessGuard` (deteksi + perintah ADB) dan `SessionKeepAliveService` (foreground service `specialUse`) sudah ada dan build lolos, tetapi **belum ada UI** yang menampilkannya / menyalakannya. Centang setelah layar/tombolnya terpasang.
+- [x] Tangani **Android 12–16 Phantom Process Killer** (`max_phantom_processes`):
+  - Status: logika `PhantomProcessGuard` (deteksi + perintah ADB) dan `SessionKeepAliveService` (foreground service `specialUse`) sudah ada, dan UI-nya kini terpasang sebagai kartu "Sesi Latar Belakang" di Linux Manager (`BackgroundSessionCard.kt`: status risiko, tombol penjaga sesi, salin perintah ADB, perbaikan langsung bila `WRITE_SECURE_SETTINGS` sudah di-grant). Build CI lolos (PR #2). Belum diuji di perangkat nyata.
   - Tampilkan deteksi otomatis & perintah 1-baris ADB (`device_config put activity_manager max_phantom_processes 2147483647`).
   - Jalankan *Foreground Service* khusus (`specialUse` / `systemExempted` di sideload APK) untuk menjaga sesi Linux tetap hidup di background.
 - [x] Dukungan multi-distro tambahan (pilih varian `arm64` dan `armhf` yang tersedia): **Debian 12 Bookworm**, **Arch Linux ARM**, **Fedora Minimal** (arm64 saja), **Kali NetHunter Rootless**. (Sumber resmi + checksum SHA-256 di `RootfsSources.kt`, ekstraktor `.tar.xz` di `RootfsTarExtractor.kt`, kartu di Linux Manager; build CI lolos. Belum diuji unduh/pasang di perangkat nyata.)

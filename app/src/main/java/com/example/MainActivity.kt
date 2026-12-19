@@ -173,6 +173,14 @@ private fun FluentLauncherRoot(
         }
     }
 
+    // Android 13+: minta POST_NOTIFICATIONS sebelum menyalakan penjaga sesi. Layanan tetap dinyalakan
+    // apa pun jawabannya (bila ditolak, notifikasi foreground service saja yang tidak tampil).
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        viewModel.toggleKeepAlive()
+    }
+
     val triggerDefaultLauncherFlow: () -> Unit = {
         val intent = viewModel.buildDefaultLauncherIntent()
         runCatching { roleLauncher.launch(intent) }
@@ -392,6 +400,15 @@ private fun FluentLauncherRoot(
                     onOpenTerminalDistro = { viewModel.openTerminalWithDistro(it) },
                     onExploreRootfs = { viewModel.exploreRootfsAt(it) },
                     onLaunchAvfTerminal = { viewModel.launchAvfTerminal() },
+                    onToggleKeepAlive = {
+                        if (viewModel.shouldAskNotificationPermission()) {
+                            notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            viewModel.toggleKeepAlive()
+                        }
+                    },
+                    onApplyPhantomFix = { viewModel.applyPhantomFix() },
+                    onCopyAdbCommand = { viewModel.copyAdbCommand(it) },
                     onClose = { viewModel.closeWindow(windowType) }
                 )
                 ActiveWindow.TASK_MANAGER -> TaskManagerWindow(

@@ -92,6 +92,9 @@ fun LinuxRootfsWindow(
     onOpenTerminalDistro: (LinuxDistro) -> Unit,
     onExploreRootfs: (String) -> Unit,
     onLaunchAvfTerminal: () -> Unit,
+    onToggleKeepAlive: () -> Unit,
+    onApplyPhantomFix: () -> Unit,
+    onCopyAdbCommand: (String) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -304,6 +307,15 @@ fun LinuxRootfsWindow(
                         }
                     }
                 }
+
+                // Sesi latar belakang: penjaga sesi + status Phantom Process Killer (Phase 1)
+                BackgroundSessionCard(
+                    phantom = env.phantom,
+                    keepAliveRunning = env.keepAliveRunning,
+                    onToggleKeepAlive = onToggleKeepAlive,
+                    onApplyPhantomFix = onApplyPhantomFix,
+                    onCopyAdbCommand = onCopyAdbCommand
+                )
 
                 // Official Android 15/16 AVF Debian VM detection
                 if (env.isAvfTerminalInstalled) {
