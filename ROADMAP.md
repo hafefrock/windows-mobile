@@ -103,7 +103,7 @@ Bagian ini sudah tersedia di kode sumber repositori:
 - [ ] Tambahkan job build APK **release** (ditunda — belum mau rilis).
 - [x] Pasang **Android NDK r27+** dan **CMake 3.22+** di pipeline CI.
 - [ ] Pasang **`cargo-ndk`** + target Rust `aarch64-linux-android` & `armv7-linux-androideabi` di pipeline CI (menunggu crate `winmobile-daemon`).
-- [ ] Batasi ABI di `app/build.gradle.kts`: `ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }` (atau `splits.abi`) sehingga hanya ARM yang dibangun.
+- [x] Batasi ABI di `app/build.gradle.kts`: `ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }` (atau `splits.abi`) sehingga hanya ARM yang dibangun.
 - [ ] Bangun APK per-ABI (`arm64-v8a`, `armeabi-v7a`, plus universal) di CI.
 - [ ] Buat struktur modul baru:
   - `native-pty/` (C/C++ NDK: PTY + terminal engine)
