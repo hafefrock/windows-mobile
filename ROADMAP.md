@@ -100,12 +100,13 @@ Bagian ini sudah tersedia di kode sumber repositori:
 **Tujuan:** Menyiapkan fondasi build multi-bahasa (Kotlin + C/C++ + Rust) yang otomatis terkompilasi di GitHub Actions.
 
 - [x] Tambahkan GitHub Actions (`.github/workflows/android-build.yml`) untuk build APK debug + cache Gradle.
+- [x] Laporan build otomatis: langkah CI menulis `BUILD_REPORT.md` ke repo (isi `libproot` di dalam APK, alignment segmen LOAD `arm64-v8a`, peringatan/galat Gradle) agar hasil build bisa diperiksa tanpa menempel log.
 - [ ] Tambahkan job build APK **release** (ditunda — belum mau rilis).
 - [x] Pasang **Android NDK r27+** dan **CMake 3.22+** di pipeline CI.
 - [ ] Pasang **`cargo-ndk`** + target Rust `aarch64-linux-android` & `armv7-linux-androideabi` di pipeline CI (menunggu crate `winmobile-daemon`).
 - [x] Batasi ABI di `app/build.gradle.kts`: `ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }` (atau `splits.abi`) sehingga hanya ARM yang dibangun.
-- [ ] Bangun APK per-ABI (`arm64-v8a`, `armeabi-v7a`, plus universal) di CI.
-- [x] Buat struktur modul baru (kerangka awal berisi README + stub; belum dihubungkan ke Gradle/CI, isi diimplementasikan di fase masing-masing):
+- [ ] Bangun APK per-ABI (`arm64-v8a`, `armeabi-v7a`, plus universal) di CI. (Saat ini CI baru menghasilkan satu APK debug yang memuat kedua ABI; belum ada pemisahan per-ABI.)
+- [x] Buat struktur modul baru (kerangka awal berisi README + stub; `native-proot/` sudah dihubungkan ke Gradle (task `buildNativeProot`) dan CI (`native-proot.yml`), sedangkan `native-pty/`, `winmobile-daemon/`, dan `display-server/` masih stub dan baru diimplementasikan di fase masing-masing):
   - `native-pty/` (C/C++ NDK: PTY + terminal engine)
   - `native-proot/` (skrip build `libproot.so`, `libproot-loader.so`, `libtalloc.so` untuk `arm64-v8a` & `armeabi-v7a`)
   - `winmobile-daemon/` (crate Rust untuk IPC, download + SHA-256, ekstraksi rootfs, supervisor proses)
@@ -122,8 +123,8 @@ Bagian ini sudah tersedia di kode sumber repositori:
   - `libproot.so`
   - `libproot-loader.so`
   - `libtalloc` (di-link **statis** ke `libproot.so`, jadi tidak ada `libtalloc.so` terpisah)
-- [ ] Tempatkan hasilnya di `app/src/main/jniLibs/arm64-v8a/` dan `app/src/main/jniLibs/armeabi-v7a/` (lihat `app/src/main/jniLibs/arm64-v8a/README_PROOT.md`). Task Gradle `buildNativeProot` sudah membangunnya otomatis ke jniLibs; centang setelah APK terverifikasi memuat keempat `.so`.
-- [ ] Pastikan binary `arm64-v8a` selaras halaman **16 KB** (`-Wl,-z,max-page-size=16384`) agar jalan di perangkat Android 15+ berpage 16 KB. (Flag sudah dipasang di `build.sh`; centang setelah alignment hasil build diverifikasi.)
+- [x] Tempatkan hasilnya di `app/src/main/jniLibs/arm64-v8a/` dan `app/src/main/jniLibs/armeabi-v7a/` (lihat `app/src/main/jniLibs/arm64-v8a/README_PROOT.md`). Task Gradle `buildNativeProot` membangunnya otomatis ke jniLibs, dan sudah terverifikasi lewat `BUILD_REPORT.md` (commit `3e09cca`): APK memuat `libproot.so` + `libproot-loader.so` untuk kedua ABI.
+- [ ] Pastikan binary `arm64-v8a` selaras halaman **16 KB** (`-Wl,-z,max-page-size=16384`) agar jalan di perangkat Android 15+ berpage 16 KB. (Flag sudah dipasang di `build.sh`. Hasil verifikasi di `BUILD_REPORT.md`: `libproot.so` lolos — semua segmen LOAD align `0x4000` — tetapi `libproot-loader.so` masih align `0x1000`. Centang setelah loader juga selaras atau terbukti tidak perlu.)
 - [x] Tambahkan dukungan **link2symlink** di `PRoot` (`--link2symlink`) agar `dpkg`/`apt` tidak gagal saat mengekstrak *hardlink* di filesystem Android (flag sudah dipasang di `LinuxRootfsManager.buildProotArgs`; verifikasi nyata menunggu binary `libproot.so`).
 - [x] Bind-mount esensial otomatis:
   - `/dev`, `/dev/pts`, `/proc`, `/sys`, `/sdcard`
