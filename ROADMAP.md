@@ -110,7 +110,7 @@ Bagian ini sudah tersedia di kode sumber repositori:
   - `native-proot/` (skrip build `libproot.so`, `libproot-loader.so`, `libtalloc.so` untuk `arm64-v8a` & `armeabi-v7a`)
   - `winmobile-daemon/` (crate Rust untuk IPC, download + SHA-256, ekstraksi rootfs, supervisor proses)
   - `display-server/` (C/C++: Wayland compositor atau X11 server di atas `SurfaceView`)
-- [ ] Tambahkan **SHA-256 verification** untuk setiap image rootfs resmi yang diunduh di `LinuxRootfsManager.kt`.
+- [x] Tambahkan **SHA-256 verification** untuk setiap image rootfs resmi yang diunduh di `LinuxRootfsManager.kt` (Ubuntu via `SHA256SUMS`, Alpine via `.sha256`; gagal ambil/cocokkan checksum = instalasi dibatalkan).
 - [ ] (Ditunda bersama job release) Konfigurasi signing release melalui GitHub Secrets (jangan pernah *commit* keystore produksi).
 
 ---
