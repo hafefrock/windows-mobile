@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -16,6 +17,7 @@ import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.Locale
 import kotlin.coroutines.coroutineContext
 
 enum class LinuxDistro(
@@ -340,7 +342,7 @@ class LinuxRootfsManager(private val context: Context) {
                 append("mountpoint -q \"\$ROOT/dev\" || mount -o bind /dev \"\$ROOT/dev\" 2>/dev/null; ")
                 append("mountpoint -q \"\$ROOT/dev/pts\" || mount -o bind /dev/pts \"\$ROOT/dev/pts\" 2>/dev/null; ")
                 append("mountpoint -q \"\$ROOT/sdcard\" || mount -o bind /sdcard \"\$ROOT/sdcard\" 2>/dev/null; ")
-                append("chroot \"\$ROOT\" /usr/bin/env -i HOME=/root TERM=xterm-256color ")
+                append("chroot \"\$ROOT\" /usr/bin/env -i HOME=/root LANG=C.UTF-8 TERM=xterm-256color ")
                 append("PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin ")
                 append("$shellBin -c '$escapedCmd'")
             }
@@ -358,21 +360,7 @@ class LinuxRootfsManager(private val context: Context) {
             if (loaderCandidate.exists()) {
                 extraEnv["PROOT_LOADER"] = loaderCandidate.absolutePath
             }
-            val args = listOf(
-                prootPath,
-                "-0",
-                "-r", rootPath,
-                "-w", "/root",
-                "-b", "/dev",
-                "-b", "/proc",
-                "-b", "/sys",
-                "-b", "/sdcard",
-                "/usr/bin/env", "-i",
-                "HOME=/root",
-                "TERM=xterm-256color",
-                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-                shellBin, "-c", command
-            )
+            val args = buildProotArgs(prootPath, rootPath, shellBin, command)
             return@withContext runProcess(
                 args,
                 timeoutMs,
@@ -402,6 +390,79 @@ class LinuxRootfsManager(private val context: Context) {
 
     fun buildAvfTerminalIntent(): Intent? =
         context.packageManager.getLaunchIntentForPackage(avfPackageName)
+
+    /**
+     * Menyusun argumen PRoot non-root:
+     * - `--link2symlink` agar `dpkg`/`apt` bisa mengekstrak hardlink di filesystem Android.
+     * - `--kill-on-exit` agar proses anak ikut berhenti saat sesi selesai.
+     * - Bind-mount esensial (/dev, /dev/pts, /proc, /sys, /sdcard) hanya jika sumbernya ada.
+     * - Fake /proc/stat, /proc/uptime, /proc/version bila Android memblokir pembacaan aslinya.
+     * - Environment bersih: HOME=/root, LANG=C.UTF-8, TERM, PATH.
+     */
+    private fun buildProotArgs(
+        prootPath: String,
+        rootPath: String,
+        shellBin: String,
+        command: String
+    ): List<String> = buildList {
+        add(prootPath)
+        add("-0")
+        add("--link2symlink")
+        add("--kill-on-exit")
+        add("-r"); add(rootPath)
+        add("-w"); add("/root")
+        listOf("/dev", "/dev/pts", "/proc", "/sys", "/sdcard")
+            .filter { File(it).exists() }
+            .forEach { add("-b"); add(it) }
+        prepareFakeProcFiles().forEach { (hostPath, guestPath) ->
+            add("-b"); add("$hostPath:$guestPath")
+        }
+        add("/usr/bin/env"); add("-i")
+        add("HOME=/root")
+        add("LANG=C.UTF-8")
+        add("TERM=xterm-256color")
+        add("PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+        add(shellBin); add("-c"); add(command)
+    }
+
+    /** True bila berkas /proc dapat dibuka dan dibaca (Android 10+ sering memblokirnya untuk app biasa). */
+    private fun isProcFileReadable(path: String): Boolean =
+        runCatching { File(path).inputStream().use { it.read() } }.isSuccess
+
+    /**
+     * Membuat pengganti /proc/stat, /proc/uptime, /proc/version hanya untuk berkas yang tidak bisa dibaca.
+     * Mengembalikan pasangan (path host, path di dalam guest) untuk di-bind oleh PRoot.
+     */
+    private fun prepareFakeProcFiles(): List<Pair<String, String>> {
+        val dir = File(baseDir, ".fakeproc").apply { mkdirs() }
+        val result = mutableListOf<Pair<String, String>>()
+        val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+
+        fun fake(name: String, content: () -> String) {
+            if (isProcFileReadable("/proc/$name")) return
+            val f = File(dir, name)
+            runCatching { f.writeText(content()) }
+                .onSuccess { result += f.absolutePath to "/proc/$name" }
+        }
+
+        fake("stat") {
+            val ticks = SystemClock.elapsedRealtime() / 10
+            val bootTime = System.currentTimeMillis() / 1000 - SystemClock.elapsedRealtime() / 1000
+            buildString {
+                append("cpu  $ticks 0 0 $ticks 0 0 0 0 0 0\n")
+                for (i in 0 until cores) append("cpu$i $ticks 0 0 $ticks 0 0 0 0 0 0\n")
+                append("intr 0\nctxt 0\nbtime $bootTime\nprocesses 1\nprocs_running 1\nprocs_blocked 0\n")
+            }
+        }
+        fake("uptime") {
+            val up = SystemClock.elapsedRealtime() / 1000.0
+            String.format(Locale.US, "%.2f %.2f\n", up, up * cores)
+        }
+        fake("version") {
+            "Linux version ${System.getProperty("os.version") ?: "5.10"}-winmobile (winmobile@android) #1 SMP PREEMPT\n"
+        }
+        return result
+    }
 
     private fun resolveOfficialArchiveUrl(distro: LinuxDistro, arch: RootfsArch): Pair<String, String> {
         return when (distro) {
