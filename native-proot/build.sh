@@ -94,6 +94,10 @@ cd "$WORK"
 git clone --depth 1 --branch "$PROOT_REF" "$PROOT_REPO" proot
 cd proot/src
 
+# Clang di NDK 27 menjadikan "implicit function declaration" sebagai galat, sedangkan
+# extension/ashmem_memfd/ashmem_memfd.c memakai strcmp/memset tanpa #include <string.h>.
+# -include string.h memperbaikinya; -Wno-implicit-function-declaration sebagai jaring pengaman.
+export CFLAGS="$CFLAGS -include string.h -Wno-implicit-function-declaration"
 export CPPFLAGS="-I$PREFIX/include -D_FILE_OFFSET_BITS=64 -DARG_MAX=131072"
 export LDFLAGS="-L$PREFIX/lib $EXTRA_LDFLAGS"
 
