@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Build libproot.so, libproot-loader.so, libtalloc.so untuk satu ABI Android.
+# Build libproot.so dan libproot-loader.so untuk satu ABI Android.
+# libtalloc di-link STATIS ke proot, jadi tidak ada libtalloc.so terpisah.
 #
 # Pemakaian:  ANDROID_NDK_HOME=/path/ndk ./native-proot/build.sh arm64-v8a
 #             ANDROID_NDK_HOME=/path/ndk ./native-proot/build.sh armeabi-v7a
 #
-# Hasil: app/src/main/jniLibs/<abi>/{libproot.so,libproot-loader.so,libtalloc.so}
-# Kebutuhan host (Linux x86_64): bash, curl, git, make, python3 (<= 3.11), patchelf, sha256sum.
+# Hasil: app/src/main/jniLibs/<abi>/{libproot.so,libproot-loader.so}
+# Kebutuhan host (Linux x86_64): bash, curl, git, make, python3, sha256sum, binutils (ld host).
 #
 # STATUS: belum pernah dijalankan end-to-end. Jalankan sekali lalu perbaiki bila perlu.
 set -euo pipefail
@@ -13,8 +14,9 @@ set -euo pipefail
 ABI="${1:?Pemakaian: build.sh <arm64-v8a|armeabi-v7a>}"
 : "${ANDROID_NDK_HOME:?Set ANDROID_NDK_HOME ke direktori NDK}"
 API="${ANDROID_API:-24}"
-TALLOC_VERSION="2.1.11"
-TALLOC_SHA256="639eb35556a0af999123c4d883e79be05ff9f00ab4f9e4ac2e5775f9c5eeeed3"
+# Versi & checksum sama dengan resep libtalloc di termux-packages (master).
+TALLOC_VERSION="2.5.0"
+TALLOC_SHA256="912afa237510ae542a7733998eb18a12bcda35ab6729c8e2ddb43e8d0ebab007"
 # Fork Termux dari PRoot (patch Android/Bionic). Sematkan ke commit tertentu bila sudah stabil.
 PROOT_REPO="${PROOT_REPO:-https://github.com/termux/proot.git}"
 PROOT_REF="${PROOT_REF:-master}"
@@ -24,13 +26,6 @@ case "$ABI" in
   armeabi-v7a) TRIPLE="armv7a-linux-androideabi"; EXTRA_LDFLAGS="" ;;
   *) echo "ABI tidak didukung: $ABI (hanya arm64-v8a / armeabi-v7a)" >&2; exit 1 ;;
 esac
-
-# waf bawaan talloc 2.1.11 memakai modul `imp`, yang dihapus di Python 3.12.
-if ! python3 -c 'import imp' 2>/dev/null; then
-  echo "Python 3 di PATH tidak punya modul 'imp' (Python >= 3.12)." >&2
-  echo "waf talloc ${TALLOC_VERSION} butuh Python <= 3.11. Pakai actions/setup-python dengan python-version 3.11." >&2
-  exit 1
-fi
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$ROOT_DIR/native-proot/.build/$ABI"
@@ -47,7 +42,7 @@ export LDFLAGS="$EXTRA_LDFLAGS"
 rm -rf "$WORK"
 mkdir -p "$WORK" "$PREFIX" "$OUT"
 
-# ---------- 1. libtalloc ----------
+# ---------- 1. libtalloc (statis) ----------
 cd "$WORK"
 curl -fsSL "https://www.samba.org/ftp/talloc/talloc-${TALLOC_VERSION}.tar.gz" -o talloc.tar.gz
 echo "${TALLOC_SHA256}  talloc.tar.gz" | sha256sum -c -
@@ -68,7 +63,7 @@ Checking for WORDS_BIGENDIAN: OK
 Checking for C99 vsnprintf: OK
 Checking for HAVE_SECURE_MKSTEMP: OK
 rpath library support: OK
--Wl,--version-script support: OK
+-Wl,--version-script support: FAIL
 Checking correct behavior of strtoll: OK
 Checking correct behavior of strptime: OK
 Checking for HAVE_IFACE_GETIFADDRS: OK
@@ -88,29 +83,30 @@ EOF
 make -j"$(nproc)"
 make install
 
-# Android hanya memaketkan lib*.so di jniLibs, jadi SONAME harus "libtalloc.so" (bukan .so.2).
-TALLOC_SO="$(ls "$PREFIX"/lib/libtalloc.so.*.* | head -n1)"
-cp "$TALLOC_SO" "$WORK/libtalloc.so"
-patchelf --set-soname libtalloc.so "$WORK/libtalloc.so"
+# Buat libtalloc.a dari objek hasil build (sama seperti Termux), lalu hapus varian .so
+# agar linker proot memilih versi statis.
+( cd bin/default && "$AR" rcu libtalloc.a talloc*.o )
+install -Dm644 bin/default/libtalloc.a "$PREFIX/lib/libtalloc.a"
+rm -f "$PREFIX"/lib/libtalloc.so*
 
 # ---------- 2. PRoot + loader ----------
 cd "$WORK"
 git clone --depth 1 --branch "$PROOT_REF" "$PROOT_REPO" proot
 cd proot/src
-make -j"$(nproc)" \
-  CPPFLAGS="-I$PREFIX/include -D_FILE_OFFSET_BITS=64 -DARG_MAX=131072" \
-  LDFLAGS="-L$WORK $EXTRA_LDFLAGS" \
-  LDLIBS="-l:libtalloc.so" \
-  proot loader/loader
 
-# proot mencari libtalloc.so.2 saat runtime -> arahkan ke nama yang ikut di-paket APK.
-patchelf --replace-needed libtalloc.so.2 libtalloc.so proot || true
+export CPPFLAGS="-I$PREFIX/include -D_FILE_OFFSET_BITS=64 -DARG_MAX=131072"
+export LDFLAGS="-L$PREFIX/lib $EXTRA_LDFLAGS"
+
+# CC/LD/STRIP/OBJCOPY/OBJDUMP di-override lewat command line karena GNUmakefile
+# bawaan memakai $(CROSS_COMPILE)gcc, sedangkan NDK memakai clang berprefiks triple.
+make -j"$(nproc)" GIT=false \
+  CC="$CC" LD="$CC" STRIP="$STRIP" \
+  OBJCOPY="$TC/llvm-objcopy" OBJDUMP="$TC/llvm-objdump"
 
 # ---------- 3. Pasang ke jniLibs ----------
 cp proot "$OUT/libproot.so"
 cp loader/loader "$OUT/libproot-loader.so"
-cp "$WORK/libtalloc.so" "$OUT/libtalloc.so"
-"$STRIP" --strip-unneeded "$OUT/libproot.so" "$OUT/libproot-loader.so" "$OUT/libtalloc.so"
+"$STRIP" --strip-unneeded "$OUT/libproot.so" "$OUT/libproot-loader.so"
 
 echo "Selesai: $OUT"
 ls -l "$OUT"
