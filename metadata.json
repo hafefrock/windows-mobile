@@ -1,0 +1,6 @@
+{
+  "name": "Windows Mobile",
+  "description": "Launcher desktop Android bergaya Windows 11 dengan Start Menu, Taskbar, Tindakan Cepat, dan integrasi penuh sistem Android.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

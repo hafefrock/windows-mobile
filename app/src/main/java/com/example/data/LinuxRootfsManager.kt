@@ -1,0 +1,627 @@
+package com.example.data
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.BufferedReader
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.coroutines.coroutineContext
+
+enum class LinuxDistro(
+    val id: String,
+    val displayName: String,
+    val defaultShell: String,
+    val packageTool: String,
+    val approxSizeLabel: String
+) {
+    ANDROID_SH(
+        id = "android",
+        displayName = "Android /sh",
+        defaultShell = "/system/bin/sh",
+        packageTool = "toybox",
+        approxSizeLabel = "Bawaan"
+    ),
+    UBUNTU(
+        id = "ubuntu",
+        displayName = "Ubuntu 24.04",
+        defaultShell = "/bin/bash",
+        packageTool = "apt",
+        approxSizeLabel = "~30 MB"
+    ),
+    ALPINE(
+        id = "alpine",
+        displayName = "Alpine Linux",
+        defaultShell = "/bin/sh",
+        packageTool = "apk",
+        approxSizeLabel = "~4 MB"
+    )
+}
+
+enum class LinuxBackend(val label: String) {
+    ROOT_CHROOT("Root chroot (su)"),
+    PROOT("PRoot (Non-Root)"),
+    ANDROID_SH("Android /system/bin/sh"),
+    UNAVAILABLE("Butuh su atau binary proot")
+}
+
+data class DistroStatus(
+    val distro: LinuxDistro,
+    val installed: Boolean = false,
+    val rootfsPath: String = "",
+    val sizeBytes: Long = 0L,
+    val osReleasePretty: String = "",
+    val packageCount: Int = 0
+)
+
+data class RootfsEnvironmentState(
+    val cpuAbi: String = "arm64-v8a",
+    val androidSdk: Int = Build.VERSION.SDK_INT,
+    val nativeLibDir: String = "",
+    val isRootAvailable: Boolean = false,
+    val suPath: String? = null,
+    val isProotAvailable: Boolean = false,
+    val prootPath: String? = null,
+    val prootSourceLabel: String = "Belum ada",
+    val isFilesDirExecBlocked: Boolean = false,
+    val isShizukuInstalled: Boolean = false,
+    val isAvfTerminalInstalled: Boolean = false,
+    val ubuntuStatus: DistroStatus = DistroStatus(LinuxDistro.UBUNTU),
+    val alpineStatus: DistroStatus = DistroStatus(LinuxDistro.ALPINE),
+    val isBusy: Boolean = false,
+    val progressFraction: Float? = null,
+    val progressMessage: String = "",
+    val lastError: String? = null
+) {
+    val preferredLinuxBackend: LinuxBackend
+        get() = when {
+            isRootAvailable -> LinuxBackend.ROOT_CHROOT
+            isProotAvailable -> LinuxBackend.PROOT
+            else -> LinuxBackend.UNAVAILABLE
+        }
+}
+
+class LinuxRootfsManager(private val context: Context) {
+
+    private val baseDir: File
+        get() = File(context.filesDir, "linux").apply { mkdirs() }
+
+    private val binDir: File
+        get() = File(context.filesDir, "bin").apply { mkdirs() }
+
+    private val prootBinaryFile: File
+        get() = File(binDir, "proot")
+
+    private val avfPackageName = "com.android.virtualization.terminal"
+    private val shizukuPackageName = "moe.shizuku.privileged.api"
+
+    private val nativeLibDir: String
+        get() = context.applicationInfo.nativeLibraryDir.orEmpty()
+
+    fun rootfsDir(distro: LinuxDistro): File = File(baseDir, distro.id)
+
+    suspend fun inspectEnvironment(): RootfsEnvironmentState = withContext(Dispatchers.IO) {
+        val abi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty().ifEmpty { "arm64-v8a" }
+        val su = findSuBinary()
+        val (proot, prootSource) = findProotBinaryWithSource()
+        val avfInstalled = isPackageInstalled(avfPackageName)
+        val shizukuInstalled = isPackageInstalled(shizukuPackageName)
+        val wxBlocked = checkFilesDirExecBlocked()
+        RootfsEnvironmentState(
+            cpuAbi = abi,
+            androidSdk = Build.VERSION.SDK_INT,
+            nativeLibDir = nativeLibDir,
+            isRootAvailable = su != null,
+            suPath = su,
+            isProotAvailable = proot != null,
+            prootPath = proot,
+            prootSourceLabel = prootSource,
+            isFilesDirExecBlocked = wxBlocked,
+            isShizukuInstalled = shizukuInstalled,
+            isAvfTerminalInstalled = avfInstalled,
+            ubuntuStatus = inspectDistro(LinuxDistro.UBUNTU),
+            alpineStatus = inspectDistro(LinuxDistro.ALPINE)
+        )
+    }
+
+    private fun inspectDistro(distro: LinuxDistro): DistroStatus {
+        val dir = rootfsDir(distro)
+        val osReleaseFile = File(dir, "etc/os-release")
+        val shFile = File(dir, "bin/sh")
+        val installed = dir.exists() && (osReleaseFile.exists() || shFile.exists())
+        val pretty = if (osReleaseFile.exists()) {
+            runCatching {
+                osReleaseFile.readLines()
+                    .firstOrNull { it.startsWith("PRETTY_NAME=") }
+                    ?.substringAfter("=")
+                    ?.trim('"')
+                    .orEmpty()
+            }.getOrDefault(distro.displayName)
+        } else ""
+        val size = if (installed) computeFolderSize(dir) else 0L
+        val pkgCount = if (installed) countDistroPackages(distro, dir) else 0
+        return DistroStatus(
+            distro = distro,
+            installed = installed,
+            rootfsPath = dir.absolutePath,
+            sizeBytes = size,
+            osReleasePretty = pretty.ifEmpty { distro.displayName },
+            packageCount = pkgCount
+        )
+    }
+
+    private fun countDistroPackages(distro: LinuxDistro, dir: File): Int {
+        return runCatching {
+            when (distro) {
+                LinuxDistro.UBUNTU -> {
+                    val status = File(dir, "var/lib/dpkg/status")
+                    if (!status.exists()) 0
+                    else status.useLines { lines -> lines.count { it.startsWith("Package: ") } }
+                }
+                LinuxDistro.ALPINE -> {
+                    val installed = File(dir, "lib/apk/db/installed")
+                    if (!installed.exists()) 0
+                    else installed.useLines { lines -> lines.count { it.startsWith("P:") } }
+                }
+                LinuxDistro.ANDROID_SH -> 0
+            }
+        }.getOrDefault(0)
+    }
+
+    suspend fun downloadAndInstall(
+        distro: LinuxDistro,
+        onProgress: (Float?, String) -> Unit
+    ): Result<DistroStatus> = withContext(Dispatchers.IO) {
+        runCatching {
+            val abi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty().lowercase()
+            val (archiveUrl, displayFilename) = resolveOfficialArchiveUrl(distro, abi)
+            onProgress(null, "Menghubungi mirror resmi untuk $displayFilename...")
+
+            val archiveFile = File(context.cacheDir, displayFilename)
+            downloadFile(archiveUrl, archiveFile) { fraction, downloaded, total ->
+                val pct = if (total > 0) "${(fraction * 100).toInt()}%" else ""
+                val msg = if (total > 0) {
+                    "Mengunduh ${distro.displayName}: ${SystemIntegrationHelper.formatBytes(downloaded)} / ${SystemIntegrationHelper.formatBytes(total)} $pct"
+                } else {
+                    "Mengunduh ${distro.displayName}: ${SystemIntegrationHelper.formatBytes(downloaded)}"
+                }
+                onProgress(fraction.takeIf { total > 0 }, msg)
+            }
+
+            onProgress(null, "Mengekstrak rootfs ${distro.displayName} (tar -xzf)...")
+            extractTarGzIntoDistro(archiveFile, distro)
+            archiveFile.delete()
+            configureBaseSystemFiles(distro)
+
+            val status = inspectDistro(distro)
+            if (!status.installed) {
+                error("Ekstraksi selesai tetapi /bin/sh atau /etc/os-release tidak ditemukan.")
+            }
+            onProgress(1f, "${distro.displayName} berhasil dipasang!")
+            status
+        }
+    }
+
+    suspend fun importLocalArchive(
+        uri: Uri,
+        distro: LinuxDistro,
+        onProgress: (Float?, String) -> Unit
+    ): Result<DistroStatus> = withContext(Dispatchers.IO) {
+        runCatching {
+            onProgress(null, "Menyalin arsip rootfs lokal...")
+            val archiveFile = File(context.cacheDir, "import_${distro.id}.tar.gz")
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(archiveFile).use { output ->
+                    val buf = ByteArray(16 * 1024)
+                    while (true) {
+                        coroutineContext.ensureActive()
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        output.write(buf, 0, read)
+                    }
+                }
+            } ?: error("Tidak dapat membaca file yang dipilih.")
+
+            onProgress(null, "Mengekstrak arsip ke ${distro.displayName}...")
+            extractTarGzIntoDistro(archiveFile, distro)
+            archiveFile.delete()
+            configureBaseSystemFiles(distro)
+
+            val status = inspectDistro(distro)
+            if (!status.installed) {
+                error("Arsip tidak berisi struktur rootfs Linux yang valid (/bin/sh atau /etc/os-release).")
+            }
+            status
+        }
+    }
+
+    suspend fun importProotBinary(uri: Uri): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val dest = prootBinaryFile
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(dest).use { output ->
+                    input.copyTo(output)
+                }
+            } ?: error("Tidak dapat membaca binary proot.")
+            dest.setExecutable(true, false)
+            dest.setReadable(true, false)
+            if (!dest.canExecute()) {
+                runCatching {
+                    ProcessBuilder("/system/bin/sh", "-c", "chmod 755 '${dest.absolutePath}'")
+                        .start()
+                        .waitFor()
+                }
+            }
+            dest.absolutePath
+        }
+    }
+
+    suspend fun removeDistro(distro: LinuxDistro): Boolean = withContext(Dispatchers.IO) {
+        val dir = rootfsDir(distro)
+        if (!dir.exists()) return@withContext true
+        runCatching {
+            dir.deleteRecursively()
+        }.getOrDefault(false)
+    }
+
+    suspend fun executeInDistro(
+        distro: LinuxDistro,
+        command: String,
+        timeoutMs: Long = 15_000L,
+        maxOutputChars: Int = 28_000
+    ): LinuxKernelBridge.CommandResult = withContext(Dispatchers.IO) {
+        val status = inspectDistro(distro)
+        if (!status.installed) {
+            return@withContext LinuxKernelBridge.CommandResult(
+                cwd = "/",
+                output = "${distro.displayName} belum terpasang. Buka ikon Ubuntu OS di desktop untuk mengunduh atau mengimpor rootfs.",
+                exitCode = 1,
+                isError = true
+            )
+        }
+
+        val suPath = findSuBinary()
+        val prootPath = findProotBinary()
+        val rootPath = status.rootfsPath
+        val shellBin = if (File(rootfsDir(distro), "bin/bash").exists()) "/bin/bash" else "/bin/sh"
+        val escapedCmd = command.replace("'", "'\"'\"'")
+
+        if (suPath != null) {
+            // Real rooted Linux chroot with /proc, /sys, /dev bind mounts
+            val script = buildString {
+                append("ROOT='$rootPath'; ")
+                append("mkdir -p \"\$ROOT/proc\" \"\$ROOT/sys\" \"\$ROOT/dev\" \"\$ROOT/dev/pts\" \"\$ROOT/tmp\" \"\$ROOT/sdcard\"; ")
+                append("mountpoint -q \"\$ROOT/proc\" || mount -t proc proc \"\$ROOT/proc\" 2>/dev/null; ")
+                append("mountpoint -q \"\$ROOT/sys\" || mount -t sysfs sys \"\$ROOT/sys\" 2>/dev/null; ")
+                append("mountpoint -q \"\$ROOT/dev\" || mount -o bind /dev \"\$ROOT/dev\" 2>/dev/null; ")
+                append("mountpoint -q \"\$ROOT/dev/pts\" || mount -o bind /dev/pts \"\$ROOT/dev/pts\" 2>/dev/null; ")
+                append("mountpoint -q \"\$ROOT/sdcard\" || mount -o bind /sdcard \"\$ROOT/sdcard\" 2>/dev/null; ")
+                append("chroot \"\$ROOT\" /usr/bin/env -i HOME=/root TERM=xterm-256color ")
+                append("PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin ")
+                append("$shellBin -c '$escapedCmd'")
+            }
+            return@withContext runProcess(listOf(suPath, "-c", script), timeoutMs, maxOutputChars)
+        }
+
+        if (prootPath != null) {
+            // Non-root real userspace execution via PRoot
+            val tmpDir = File(context.cacheDir, "proot_tmp").apply { mkdirs() }
+            val extraEnv = mutableMapOf(
+                "PROOT_TMP_DIR" to tmpDir.absolutePath,
+                "LD_LIBRARY_PATH" to nativeLibDir
+            )
+            val loaderCandidate = File(nativeLibDir, "libproot-loader.so")
+            if (loaderCandidate.exists()) {
+                extraEnv["PROOT_LOADER"] = loaderCandidate.absolutePath
+            }
+            val args = listOf(
+                prootPath,
+                "-0",
+                "-r", rootPath,
+                "-w", "/root",
+                "-b", "/dev",
+                "-b", "/proc",
+                "-b", "/sys",
+                "-b", "/sdcard",
+                "/usr/bin/env", "-i",
+                "HOME=/root",
+                "TERM=xterm-256color",
+                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                shellBin, "-c", command
+            )
+            return@withContext runProcess(
+                args,
+                timeoutMs,
+                maxOutputChars,
+                extraEnv = extraEnv
+            )
+        }
+
+        // Neither root nor proot available yet — give honest, crystal clear feedback
+        LinuxKernelBridge.CommandResult(
+            cwd = rootPath,
+            output = """
+                RootFS ${distro.displayName} sudah terpasang (${status.packageCount} paket terdeteksi) di:
+                $rootPath
+
+                Untuk menjalankan bash/apt TANPA ROOT di Android ${Build.VERSION.RELEASE}:
+                1. (Direkomendasikan) Taruh binary libproot.so (+ libproot-loader.so & libtalloc.so)
+                   ke app/src/main/jniLibs/${Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"}/ lalu build APK.
+                2. (Alternatif via Wireless ADB) Push proot ke /data/local/tmp/proot && chmod 755.
+                3. (Android 15+/16) Aktifkan VM Debian resmi (AVF) di Developer Options.
+                4. Sementara itu, mode "Android /sh" tetap aktif 100% di kernel Linux bawaan.
+            """.trimIndent(),
+            exitCode = 126,
+            isError = true
+        )
+    }
+
+    fun buildAvfTerminalIntent(): Intent? =
+        context.packageManager.getLaunchIntentForPackage(avfPackageName)
+
+    private fun resolveOfficialArchiveUrl(distro: LinuxDistro, abi: String): Pair<String, String> {
+        val isX86 = abi.contains("x86_64") || abi.contains("amd64")
+        return when (distro) {
+            LinuxDistro.UBUNTU -> {
+                val arch = if (isX86) "amd64" else "arm64"
+                val indexUrl = "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/"
+                val html = runCatching { fetchText(indexUrl) }.getOrDefault("")
+                val regex = Regex("""ubuntu-base-24\.04(?:\.\d+)?-base-$arch\.tar\.gz""")
+                val filename = regex.findAll(html)
+                    .map { it.value }
+                    .distinct()
+                    .sortedDescending()
+                    .firstOrNull()
+                    ?: "ubuntu-base-24.04-base-$arch.tar.gz"
+                (indexUrl + filename) to filename
+            }
+            LinuxDistro.ALPINE -> {
+                val arch = if (isX86) "x86_64" else "aarch64"
+                val indexUrl = "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/$arch/"
+                val html = runCatching { fetchText(indexUrl) }.getOrDefault("")
+                val regex = Regex("""alpine-minirootfs-\d+\.\d+\.\d+-$arch\.tar\.gz""")
+                val filename = regex.findAll(html)
+                    .map { it.value }
+                    .distinct()
+                    .sortedDescending()
+                    .firstOrNull()
+                    ?: "alpine-minirootfs-3.21.0-$arch.tar.gz"
+                (indexUrl + filename) to filename
+            }
+            LinuxDistro.ANDROID_SH -> error("Android /sh adalah bawaan sistem.")
+        }
+    }
+
+    private fun fetchText(urlString: String): String {
+        val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            instanceFollowRedirects = true
+        }
+        return try {
+            conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private suspend fun downloadFile(
+        urlString: String,
+        target: File,
+        onProgress: (Float, Long, Long) -> Unit
+    ) {
+        val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            instanceFollowRedirects = true
+        }
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                error("Gagal mengunduh (HTTP $code): $urlString")
+            }
+            val total = conn.contentLengthLong
+            var downloaded = 0L
+            var lastReportMs = 0L
+            conn.inputStream.use { input ->
+                FileOutputStream(target).use { output ->
+                    val buf = ByteArray(16 * 1024)
+                    while (true) {
+                        coroutineContext.ensureActive()
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        output.write(buf, 0, read)
+                        downloaded += read
+                        val now = System.currentTimeMillis()
+                        if (now - lastReportMs > 180L || downloaded == total) {
+                            lastReportMs = now
+                            val fraction = if (total > 0L) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                            onProgress(fraction, downloaded, total)
+                        }
+                    }
+                }
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun extractTarGzIntoDistro(archive: File, distro: LinuxDistro) {
+        val dest = rootfsDir(distro)
+        if (dest.exists()) dest.deleteRecursively()
+        dest.mkdirs()
+
+        val cmd = "tar -xzf '${archive.absolutePath}' -C '${dest.absolutePath}' 2>&1"
+        val p = ProcessBuilder("/system/bin/sh", "-c", cmd)
+            .redirectErrorStream(true)
+            .start()
+        val output = p.inputStream.bufferedReader().readText()
+        val code = p.waitFor()
+        // Note: on non-root Android, tar may return non-zero solely due to /dev node mknod warnings
+        if (code != 0 && !File(dest, "bin/sh").exists() && !File(dest, "etc/os-release").exists()) {
+            error("Ekstraksi tar gagal (exit $code): ${output.take(400)}")
+        }
+    }
+
+    private fun configureBaseSystemFiles(distro: LinuxDistro) {
+        val dest = rootfsDir(distro)
+        val etc = File(dest, "etc").apply { mkdirs() }
+        runCatching {
+            File(etc, "resolv.conf").writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
+            File(etc, "hosts").writeText("127.0.0.1 localhost\n::1 localhost\n")
+            File(etc, "hostname").writeText("winmobile-${distro.id}\n")
+        }
+        File(dest, "root").mkdirs()
+        File(dest, "tmp").mkdirs()
+    }
+
+    private suspend fun runProcess(
+        command: List<String>,
+        timeoutMs: Long,
+        maxOutputChars: Int,
+        extraEnv: Map<String, String> = emptyMap()
+    ): LinuxKernelBridge.CommandResult {
+        val sb = StringBuilder()
+        var proc: java.lang.Process? = null
+        var exitCode = -1
+        var timedOut = false
+        var truncated = false
+        try {
+            val pb = ProcessBuilder(command).redirectErrorStream(true)
+            extraEnv.forEach { (k, v) -> pb.environment()[k] = v }
+            proc = pb.start()
+            val waited = withTimeoutOrNull(timeoutMs) {
+                BufferedReader(InputStreamReader(proc.inputStream)).use { reader ->
+                    val buf = CharArray(1024)
+                    while (true) {
+                        val read = reader.read(buf)
+                        if (read <= 0) break
+                        if (sb.length + read > maxOutputChars) {
+                            val remain = (maxOutputChars - sb.length).coerceAtLeast(0)
+                            if (remain > 0) sb.append(buf, 0, remain)
+                            truncated = true
+                            proc.destroyForcibly()
+                            break
+                        }
+                        sb.append(buf, 0, read)
+                    }
+                }
+                proc.waitFor()
+            }
+            if (waited == null) {
+                timedOut = true
+                proc.destroyForcibly()
+                exitCode = 124
+            } else {
+                exitCode = waited
+            }
+        } catch (t: Throwable) {
+            return LinuxKernelBridge.CommandResult(
+                cwd = "/",
+                output = "Gagal menjalankan runtime Linux: ${t.localizedMessage ?: t.javaClass.simpleName}",
+                exitCode = 126,
+                isError = true
+            )
+        } finally {
+            runCatching { proc?.destroy() }
+        }
+        val text = buildString {
+            append(sb.toString().trimEnd())
+            if (truncated) append("\n[...output dipotong pada ${maxOutputChars / 1000}K karakter...]")
+            if (timedOut) append("\n[Proses dihentikan otomatis: melewati batas ${timeoutMs / 1000} detik]")
+        }
+        return LinuxKernelBridge.CommandResult(
+            cwd = "/root",
+            output = text,
+            exitCode = exitCode,
+            isError = exitCode != 0
+        )
+    }
+
+    private fun findSuBinary(): String? {
+        val candidates = listOf(
+            "/system/bin/su",
+            "/system/xbin/su",
+            "/sbin/su",
+            "/su/bin/su",
+            "/data/local/xbin/su",
+            "/data/local/bin/su"
+        )
+        return candidates.firstOrNull { File(it).exists() && File(it).canExecute() }
+            ?: runCatching {
+                val p = ProcessBuilder("/system/bin/sh", "-c", "command -v su").start()
+                val out = p.inputStream.bufferedReader().readText().trim()
+                p.waitFor()
+                out.takeIf { it.isNotEmpty() && File(it).exists() }
+            }.getOrNull()
+    }
+
+    private fun findProotBinary(): String? = findProotBinaryWithSource().first
+
+    private fun findProotBinaryWithSource(): Pair<String?, String> {
+        // 1. Best for Android 10–16 non-root: nativeLibraryDir (SELinux executable)
+        if (nativeLibDir.isNotEmpty()) {
+            val bundled = File(nativeLibDir, "libproot.so")
+            if (bundled.exists()) return bundled.absolutePath to "Bundled (nativeLibraryDir)"
+        }
+        // 2. Wireless ADB / shell-pushed proot
+        val tmpProot = File("/data/local/tmp/proot")
+        if (tmpProot.exists() && tmpProot.canExecute()) {
+            return tmpProot.absolutePath to "/data/local/tmp/proot"
+        }
+        // 3. Imported inside app filesDir (works on Android 9 or permissive SELinux)
+        if (prootBinaryFile.exists() && prootBinaryFile.canExecute()) {
+            return prootBinaryFile.absolutePath to "filesDir/bin/proot"
+        }
+        return null to "Belum terpasang"
+    }
+
+    private fun checkFilesDirExecBlocked(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+        val probe = File(binDir, ".exec_probe.sh")
+        return runCatching {
+            probe.writeText("#!/system/bin/sh\necho ok\n")
+            probe.setExecutable(true, false)
+            val p = ProcessBuilder(probe.absolutePath).start()
+            val code = p.waitFor()
+            probe.delete()
+            code != 0
+        }.getOrDefault(true)
+            .also { runCatching { probe.delete() } }
+    }
+
+    private fun isPackageInstalled(pkg: String): Boolean = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.packageManager.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0L))
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(pkg, 0)
+        }
+        true
+    }.getOrDefault(false)
+
+    private fun computeFolderSize(dir: File): Long {
+        var total = 0L
+        val stack = ArrayDeque<File>()
+        stack.add(dir)
+        var visited = 0
+        while (stack.isNotEmpty() && visited < 4000) {
+            val current = stack.removeLast()
+            visited++
+            val children = current.listFiles() ?: continue
+            for (child in children) {
+                if (child.isDirectory) stack.add(child) else total += child.length()
+            }
+        }
+        return total
+    }
+}
