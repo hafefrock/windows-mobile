@@ -16,7 +16,7 @@ Launcher desktop Android bergaya **Windows 11 Fluent Design** yang dirancang unt
   - **Landscape (Desktop PC Penuh):** Kolom ikon vertikal di sisi kiri, wallpaper terbuka lebar, taskbar ramping 48dp (Widgets, kotak Cari, aplikasi tersemat, indikator jendela terbuka, system tray, jam, dan tombol *Tampilkan Desktop*), menu Start 6 kolom, serta **multi-jendela** (geser, minimalkan, maksimalkan layar penuh, dan Snap Kiri/Kanan 50/50).
 - **Ikon Sistem 3D Fluent** — 9 ikon sistem desktop kustom berlapis ala Windows 11 (`PC Ini`, `Ubuntu OS`, `Terminal`, `Task Mgr`, `File`, `Pengaturan`, `Personalisasi`, `Toko App`, `Sampah`) sementara aplikasi Android tetap memakai ikon aslinya.
 - **Integrasi Kernel Linux Langsung** — Terminal (`/system/bin/sh` tanpa Termux), File Explorer filesystem Android/Linux, dan Task Manager telemetri `/proc` real-time.
-- **Pengelola RootFS Linux** — Unduh atau impor arsip lokal `.tar.gz` untuk **Ubuntu 24.04 Base** & **Alpine Linux**, plus deteksi otomatis backend `PRoot`, `su/chroot`, Shizuku, dan VM Debian **AVF**.
+- **Pengelola RootFS Linux** — Unduh (dengan verifikasi SHA-256) atau impor arsip lokal `.tar.gz` / `.tar.xz` untuk **Ubuntu 24.04 Base**, **Alpine Linux**, **Debian 12**, **Arch Linux**, **Fedora** & **Kali NetHunter**, plus deteksi otomatis backend `PRoot`, `su/chroot`, Shizuku, dan VM Debian **AVF**.
 - **Pusat Izin Sistem & Aksesibilitas** — Kontrol kecerahan layar asli, pemasangan APK langsung, statistik aplikasi terbaru, layanan `AccessibilityService` (kunci layar, screenshot, recents, notifikasi, dialog daya), serta skrip ADB 1-baris.
 
 ---

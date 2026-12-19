@@ -8,7 +8,9 @@
 # Hasil: app/src/main/jniLibs/<abi>/{libproot.so,libproot-loader.so}
 # Kebutuhan host (Linux x86_64): bash, curl, git, make, python3, sha256sum, binutils (ld host).
 #
-# STATUS: belum pernah dijalankan end-to-end. Jalankan sekali lalu perbaiki bila perlu.
+# STATUS: dijalankan otomatis oleh task Gradle `buildNativeProot` dan workflow native-proot.yml.
+# Di akhir, skrip mencetak alignment segmen LOAD hasil build (peringatan `WARN:` bila arm64-v8a
+# < 0x4000 = 16 KB) supaya terbaca di log CI dan BUILD_REPORT.md.
 set -euo pipefail
 
 ABI="${1:?Pemakaian: build.sh <arm64-v8a|armeabi-v7a>}"
@@ -22,8 +24,8 @@ PROOT_REPO="${PROOT_REPO:-https://github.com/termux/proot.git}"
 PROOT_REF="${PROOT_REF:-master}"
 
 case "$ABI" in
-  arm64-v8a)   TRIPLE="aarch64-linux-android";   EXTRA_LDFLAGS="-Wl,-z,max-page-size=16384" ;;
-  armeabi-v7a) TRIPLE="armv7a-linux-androideabi"; EXTRA_LDFLAGS="" ;;
+  arm64-v8a)   TRIPLE="aarch64-linux-android";   EXTRA_LDFLAGS="-Wl,-z,max-page-size=16384"; LOADER_EXTRA_LDFLAGS="-Wl,-z,max-page-size=16384" ;;
+  armeabi-v7a) TRIPLE="armv7a-linux-androideabi"; EXTRA_LDFLAGS=""; LOADER_EXTRA_LDFLAGS="" ;;
   *) echo "ABI tidak didukung: $ABI (hanya arm64-v8a / armeabi-v7a)" >&2; exit 1 ;;
 esac
 
@@ -120,6 +122,12 @@ export CFLAGS="$CFLAGS -Wno-implicit-function-declaration"
 export CPPFLAGS="-I$PREFIX/include -D_FILE_OFFSET_BITS=64 -DARG_MAX=131072"
 export LDFLAGS="-L$PREFIX/lib $EXTRA_LDFLAGS"
 
+# Loader PRoot dilink terpisah (-static -nostdlib) memakai variabel LOADER_LDFLAGS milik
+# GNUmakefile, yang memakai `+=`. Karena itu flag ini HARUS lewat environment (nilai awal yang
+# lalu ditambah oleh makefile). JANGAN dioper sebagai argumen `make LOADER_LDFLAGS=...`:
+# argumen command line menimpa isi variabel dan menghapus -static/-nostdlib/-Ttext.
+export LOADER_LDFLAGS="$LOADER_EXTRA_LDFLAGS"
+
 # CC/LD/STRIP/OBJCOPY/OBJDUMP di-override lewat command line karena GNUmakefile
 # bawaan memakai $(CROSS_COMPILE)gcc, sedangkan NDK memakai clang berprefiks triple.
 make -j"$(nproc)" GIT=false \
@@ -133,3 +141,18 @@ cp loader/loader "$OUT/libproot-loader.so"
 
 echo "Selesai: $OUT"
 ls -l "$OUT"
+
+# ---------- 4. Verifikasi alignment segmen LOAD ----------
+# arm64-v8a harus >= 0x4000 (16 KB) agar berjalan di perangkat Android 15+ berpage 16 KB.
+echo "== Alignment segmen LOAD ($ABI) =="
+for f in "$OUT/libproot.so" "$OUT/libproot-loader.so"; do
+  echo "### $f"
+  "$TC/llvm-readelf" -lW "$f" | grep ' LOAD ' || true
+  if [ "$ABI" = "arm64-v8a" ]; then
+    while read -r align; do
+      if (( align < 16384 )); then
+        echo "WARN: $(basename "$f") segmen LOAD align $align < 0x4000 (16 KB)"
+      fi
+    done < <("$TC/llvm-readelf" -lW "$f" | awk '/ LOAD /{print $NF}')
+  fi
+done
