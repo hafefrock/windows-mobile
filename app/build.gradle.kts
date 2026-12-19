@@ -88,6 +88,57 @@ secrets {
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
+// ---------------------------------------------------------------------------------------------
+// PRoot native (Phase 1): bangun libproot.so + libproot-loader.so ke src/main/jniLibs/<abi>/
+// lewat native-proot/build.sh, sehingga ikut terbungkus di APK tanpa meng-commit binary.
+// - Hanya jalan di Linux dan bila NDK ditemukan (ANDROID_NDK_HOME, atau
+//   $ANDROID_HOME/ndk/27.2.12479018 seperti di GitHub Actions); selain itu dilewati.
+// - Dilewati per-ABI bila libproot.so sudah ada (mis. dibangun/disalin manual).
+// - Kegagalan hanya memberi peringatan agar build APK tidak ikut mati; tambahkan
+//   -PrequireProot=true untuk membuatnya gagal keras.
+// ---------------------------------------------------------------------------------------------
+val prootScript = rootProject.file("native-proot/build.sh")
+val prootAbis = listOf("arm64-v8a", "armeabi-v7a")
+val prootJniDir = layout.projectDirectory.dir("src/main/jniLibs").asFile
+val prootRepoRoot = rootProject.projectDir
+val prootRequired = providers.gradleProperty("requireProot").orNull == "true"
+val prootNdkVersion = "27.2.12479018"
+
+val buildNativeProot = tasks.register("buildNativeProot") {
+  group = "native"
+  description = "Bangun libproot.so & libproot-loader.so (arm64-v8a, armeabi-v7a) ke jniLibs."
+  onlyIf {
+    prootScript.exists() &&
+      System.getProperty("os.name").contains("Linux", ignoreCase = true) &&
+      prootAbis.any { !File(prootJniDir, "$it/libproot.so").exists() }
+  }
+  doLast {
+    val ndk = System.getenv("ANDROID_NDK_HOME")?.takeIf { File(it).isDirectory }
+      ?: listOfNotNull(System.getenv("ANDROID_HOME"), System.getenv("ANDROID_SDK_ROOT"))
+        .map { File(it, "ndk/$prootNdkVersion") }
+        .firstOrNull { it.isDirectory }
+        ?.path
+    if (ndk == null) {
+      val msg = "NDK $prootNdkVersion tidak ditemukan; libproot tidak dibangun."
+      if (prootRequired) throw GradleException(msg) else { logger.warn("WARN: $msg"); return@doLast }
+    }
+    for (abi in prootAbis) {
+      if (File(prootJniDir, "$abi/libproot.so").exists()) continue
+      logger.lifecycle("Membangun PRoot native untuk $abi ...")
+      val pb = ProcessBuilder("bash", prootScript.path, abi)
+        .directory(prootRepoRoot)
+        .inheritIO()
+      pb.environment()["ANDROID_NDK_HOME"] = ndk
+      val code = pb.start().waitFor()
+      if (code != 0) {
+        val msg = "native-proot/build.sh $abi gagal (exit $code)."
+        if (prootRequired) throw GradleException(msg) else logger.warn("WARN: $msg")
+      }
+    }
+  }
+}
+tasks.named("preBuild") { dependsOn(buildNativeProot) }
+
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
