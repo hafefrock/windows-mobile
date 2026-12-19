@@ -105,7 +105,7 @@ Bagian ini sudah tersedia di kode sumber repositori:
 - [ ] Pasang **`cargo-ndk`** + target Rust `aarch64-linux-android` & `armv7-linux-androideabi` di pipeline CI (menunggu crate `winmobile-daemon`).
 - [x] Batasi ABI di `app/build.gradle.kts`: `ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }` (atau `splits.abi`) sehingga hanya ARM yang dibangun.
 - [ ] Bangun APK per-ABI (`arm64-v8a`, `armeabi-v7a`, plus universal) di CI.
-- [ ] Buat struktur modul baru:
+- [x] Buat struktur modul baru (kerangka awal berisi README + stub; belum dihubungkan ke Gradle/CI, isi diimplementasikan di fase masing-masing):
   - `native-pty/` (C/C++ NDK: PTY + terminal engine)
   - `native-proot/` (skrip build `libproot.so`, `libproot-loader.so`, `libtalloc.so` untuk `arm64-v8a` & `armeabi-v7a`)
   - `winmobile-daemon/` (crate Rust untuk IPC, download + SHA-256, ekstraksi rootfs, supervisor proses)
