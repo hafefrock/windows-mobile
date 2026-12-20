@@ -74,9 +74,11 @@ public class ShizukuProvider extends ContentProvider {
 
     private static final String EXTRA_BINDER = "moe.shizuku.privileged.api.intent.extra.BINDER";
 
-    public static final String PERMISSION = "moe.shizuku.manager.permission.API_V23";
+    // Windows Mobile: diubah. Sama dengan ServerConstants di modul server (applicationId aplikasi
+    // Windows Mobile sebagai manager, dan izin dengan awalan yang sama).
+    public static final String PERMISSION = "com.aistudio.fluentdesktop.qvxkmr.permission.API_V23";
 
-    public static final String MANAGER_APPLICATION_ID = "moe.shizuku.privileged.api";
+    public static final String MANAGER_APPLICATION_ID = "com.aistudio.fluentdesktop.qvxkmr";
 
     private static boolean enableMultiProcess = false;
 
