@@ -56,11 +56,8 @@ lalu pairing ulang.
   menandainya opsional. `lifecycle-livedata-core` dan `hiddenapibypass` diekspos sebagai `api`
   (`AdbMdns` memakai `Observer`; pairing butuh pengecualian hidden API dari `:app`).
 - CI: workflow `Shizuku Modules` (`.github/workflows/shizuku-modules.yml`, Java 21) membangun
-  `assembleDebug` untuk modul-modulnya. `android-build.yml` (Java 21, jalan juga di branch ini) membangun
-  seluruh proyek termasuk `:app`.
-- Sementara: `:shizuku-adb:assembleDebug` dikaitkan ke `:common:assembleDebug` di `shizuku-defaults.gradle`
-  karena `shizuku-modules.yml` belum memanggilnya langsung. Hapus blok itu setelah workflow menambah
-  `:shizuku-adb:assembleDebug` ke baris `./gradlew`.
+  `assembleDebug` untuk modul-modulnya, termasuk `:shizuku-adb:assembleDebug` yang dipanggil langsung.
+  `android-build.yml` (Java 21, jalan juga di branch ini) membangun seluruh proyek termasuk `:app`.
 
 ## Penyambungan ke :app
 - `app/build.gradle.kts`: `implementation(project(":api"))`, `:provider`, `:shizuku-adb`; Java 21
@@ -112,7 +109,7 @@ Yang sengaja tidak diganti:
 - [x] Pairing lewat notifikasi berkolom balasan
 - [x] Uji di perangkat (Android 11+): pairing berhasil, "Aktifkan izin (ADB)" berjalan tanpa galat, server
       menyala dan binder diterima aplikasi ("Server aktif"), termasuk mulai ulang server
-- [ ] Workflow `shizuku-modules.yml` memanggil `:shizuku-adb:assembleDebug` langsung, lalu hapus pengait sementara
+- [x] Workflow `shizuku-modules.yml` memanggil `:shizuku-adb:assembleDebug` langsung; pengait sementara dihapus
 - [ ] User service (AIDL) agar perintah bisa dijalankan lewat server tanpa Wireless Debugging
 - [ ] Hubungkan `PrivilegeBridge`/Linux Manager ke server (mis. mematikan Phantom Process Killer otomatis)
       - Sebagian: kartu Mode Elevated punya tombol "Matikan Phantom Process Killer (ADB)" (`ElevatedModeViewModel.disablePhantomKiller`, perintah dari `PhantomProcessGuard.shellCommandLine`), memakai shell Debugging nirkabel dan membaca balik hasilnya di log. Belum lewat server Shizuku (butuh user service) dan belum otomatis; belum diuji di perangkat.
