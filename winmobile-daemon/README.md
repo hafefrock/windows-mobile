@@ -48,3 +48,10 @@ Satu koneksi boleh mengirim banyak permintaan paralel (cocokkan lewat `id`).
   `<rootfs>.restoring` dulu lalu menukar, sehingga arsip rusak tidak merusak rootfs yang ada.
 - **Sesi latar belakang**: proses dijalankan dengan `setsid`, log di `<data-dir>/sessions/<nama>.log`,
   metadata di `<nama>.json`; tetap hidup bila daemon berhenti dan ditemukan lagi oleh daemon baru.
+
+## CI
+
+Task Gradle `buildWinmobileDaemon` dijalankan oleh `android-build.yml` (kegagalan hanya memberi
+peringatan; `-PrequireDaemon=true` membuatnya gagal keras). Templat workflow khusus daemon
+(`cargo test` di host + build per-ABI) ada di `winmobile-daemon.workflow.yml`; pindahkan ke
+`.github/workflows/winmobile-daemon.yml` secara manual.
