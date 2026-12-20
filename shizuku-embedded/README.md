@@ -34,7 +34,7 @@ kolom notifikasi (`ElevatedPairingService`), seperti manager Shizuku asli. Port 
 Debugging nirkabel dinyalakan ulang (dicari otomatis lewat mDNS atau diisi manual). Kunci pairing
 tersimpan di data aplikasi: menghapus aplikasi atau data berarti pairing diulang. APK debug dari CI
 memakai `debug.keystore` baru di tiap build, jadi tiap pemasangan menimpa butuh hapus aplikasi dulu
-lalu pairing ulang (selesai bila keystore tetap disimpan di GitHub Secrets).
+lalu pairing ulang.
 
 ## Penyambungan Gradle
 - `settings.gradle.kts` memetakan 10 modul: 9 dengan nama proyek yang sama seperti upstream
