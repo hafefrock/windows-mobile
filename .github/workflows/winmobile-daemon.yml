@@ -1,5 +1,3 @@
-# Pindahkan berkas ini apa adanya ke .github/workflows/winmobile-daemon.yml (tidak perlu mengubah isi).
-# Tidak bisa dipush otomatis karena token push tidak punya izin `workflows`.
 name: Winmobile Daemon
 
 on:
