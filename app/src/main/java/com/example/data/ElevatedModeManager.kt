@@ -37,7 +37,9 @@ import javax.net.ssl.SSLProtocolException
  * Setelah server hidup, perintah juga bisa dijalankan LEWAT SERVER (tanpa Debugging nirkabel menyala)
  * dengan [runViaServer], memakai user service [ElevatedShellService].
  *
- * Butuh Android 11+ (Wireless Debugging). Belum diuji di perangkat.
+ * Butuh Android 11+ (Wireless Debugging). Sudah diuji di perangkat (lihat shizuku-embedded/README.md).
+ * Teramati: server ikut berhenti bila Debugging nirkabel dimatikan, jadi Debugging nirkabel harus tetap
+ * menyala selama Mode Elevated dipakai.
  */
 class ElevatedModeManager(context: Context) {
 
