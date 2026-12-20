@@ -55,7 +55,8 @@ import com.example.ui.theme.LocalFluentTokens
 
 /**
  * Kartu "Mode Elevated" di Pusat Izin: pairing Wireless Debugging (lewat notifikasi), menyalakan
- * server Shizuku yang ditanam, dan mengaktifkan seluruh izin sistem lewat ADB, tanpa PC dan tanpa root.
+ * server Shizuku yang ditanam, dan mengaktifkan seluruh izin sistem (lewat server bila aktif, selain itu
+ * lewat ADB), tanpa PC dan tanpa root.
  * Di bagian bawah ada "cara lain" (root, atau perintah untuk dijalankan dari PC) yang dulu berada di
  * kartu terpisah "Shizuku / Wireless ADB / Root".
  */
@@ -247,12 +248,12 @@ fun ElevatedModeCard(
                         Text(if (ui.serverRunning) "Mulai ulang server" else "Nyalakan server", maxLines = 1)
                     }
                     Button(
-                        onClick = viewModel::grantAllViaAdb,
+                        onClick = viewModel::grantAll,
                         enabled = !ui.busy,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Aktifkan izin (ADB)", maxLines = 1)
+                        Text("Aktifkan izin", maxLines = 1)
                     }
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -262,7 +263,7 @@ fun ElevatedModeCard(
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Matikan Phantom Process Killer (ADB)", maxLines = 1)
+                        Text("Matikan Phantom Process Killer", maxLines = 1)
                     }
                 }
 
