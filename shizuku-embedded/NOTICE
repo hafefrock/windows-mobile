@@ -1,19 +1,19 @@
-Windows Mobile menanam kode dari proyek Shizuku.
+Windows Mobile menanam kode dari proyek Shizuku (seluruh isi repo, struktur asli).
 
-Shizuku (server, starter, common, shell, manager/adb+native)
+Shizuku  -> shizuku-embedded/Shizuku/
   Commit: b844bc491f1790c72328e1a8e5b2349f8978f0ea
   Hak cipta (c) RikkaApps dan kontributor
   https://github.com/RikkaApps/Shizuku
-  Lisensi: Apache License 2.0 (salinan: LICENSE-Shizuku)
+  Lisensi: Apache License 2.0 (salinan: Shizuku/LICENSE)
 
-Shizuku-API (aidl, shared, server-shared, rish, provider, api)
+Shizuku-API  -> shizuku-embedded/Shizuku-API/
   Commit: 5ab1d6f844ca6d24fff691bdaa3bc44c308ce1ca
   Hak cipta (c) 2021 RikkaW dan kontributor
   https://github.com/RikkaApps/Shizuku-API
-  Lisensi: MIT (salinan: LICENSE-Shizuku-API)
+  Lisensi: MIT (salinan: Shizuku-API/LICENSE)
 
 Perubahan oleh Windows Mobile (diberi tanda sesuai Apache-2.0 bagian 4b):
-  - Folder manager/ hanya berisi kode (adb, starter, jni); res/ dan ikon launcher tidak disertakan.
+  - File ikon launcher Shizuku (ic_launcher*) dihapus karena dilarang upstream dipakai di aplikasi lain.
   - Nama paket, authority provider, dan nama izin akan diganti agar tidak bentrok dengan
     aplikasi Shizuku asli. File yang diubah diberi komentar "Windows Mobile: diubah".
   - Pengaturan build disesuaikan dengan Gradle/AGP milik repo ini.

@@ -1,0 +1,64 @@
+name: Shizuku extract (sekali jalan)
+
+# Berjalan otomatis saat file ini di-push ke branch feat/elevated-mode (tidak perlu tombol Run,
+# dan tidak perlu ada di main). Membuka SELURUH isi zip Shizuku + Shizuku-API ke shizuku-embedded/,
+# lalu commit hasilnya. Aman diulang: hasilnya selalu sama.
+on:
+  push:
+    branches: [feat/elevated-mode]
+    paths: ['.github/workflows/shizuku-extract.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/elevated-mode
+
+      - name: Ekstrak semua isi zip ke shizuku-embedded/
+        run: |
+          set -euo pipefail
+          D=shizuku-embedded
+          S=shizuku-master/Shizuku-master.zip
+          A=shizuku-api/Shizuku-API-master.zip
+          test -f "$S" && test -f "$A"
+          echo "Shizuku commit : $(unzip -z "$S" | tail -1)"
+          echo "Shizuku-API    : $(unzip -z "$A" | tail -1)"
+
+          rm -rf /tmp/s /tmp/a && mkdir /tmp/s /tmp/a
+          unzip -q "$S" -d /tmp/s
+          unzip -q "$A" -d /tmp/a
+          SR=$(ls -d /tmp/s/*/ | head -1)
+          AR=$(ls -d /tmp/a/*/ | head -1)
+
+          # sisa pendekatan lama dan ekstraksi sebelumnya
+          rm -rf "$D/upstream" "$D/fetch-upstream.sh"
+          for m in server starter common shell manager aidl shared server-shared rish provider api; do
+            rm -rf "$D/$m"
+          done
+          rm -rf "$D/LICENSE-Shizuku" "$D/LICENSE-Shizuku-API"
+
+          # salin SEMUANYA, struktur asli utuh
+          rm -rf "$D/Shizuku" "$D/Shizuku-API"
+          cp -r "${SR%/}" "$D/Shizuku"
+          cp -r "${AR%/}" "$D/Shizuku-API"
+
+          # satu-satunya yang dibuang: ikon launcher Shizuku (dilarang upstream dipakai di aplikasi lain)
+          find "$D" -depth -iname 'ic_launcher*' -exec rm -rf {} + || true
+
+          echo "--- ringkasan ---"
+          echo "Shizuku     : $(find "$D/Shizuku" -type f | wc -l) file"
+          echo "Shizuku-API : $(find "$D/Shizuku-API" -type f | wc -l) file"
+
+      - name: Commit hasil
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A shizuku-embedded
+          if git diff --cached --quiet; then echo "tidak ada perubahan"; exit 0; fi
+          git commit -m "feat(phase4): tanam seluruh sumber Shizuku (b844bc4) dan Shizuku-API (5ab1d6f)"
+          git push origin HEAD:feat/elevated-mode
