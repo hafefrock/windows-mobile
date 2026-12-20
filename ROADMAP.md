@@ -39,14 +39,14 @@ Konsekuensi untuk perencanaan:
 ## 2. Arsitektur Target Multi-Bahasa (Polyglot Engine)
 
 ```
-┌──────────────────────────────────────────────────────────────────────┐
+┌────────────────────────────────────────────────────────────────────────────────────┐
 │                     UI Layer — Kotlin + Jetpack Compose              │
 │   Windows Mobile Desktop (Portrait Mobile + Landscape Windows 11 Full)    │
 │   Window Manager · Taskbar · Start Menu · File Explorer · Task Mgr   │
-├──────────────────────────────────────────────────────────────────────┤
+├────────────────────────────────────────────────────────────────────────────────────┤
 │              Native Bridge Layer — JNI / Binder / Unix Socket        │
 │   PTY Engine · Process Supervisor · IPC Event Stream · Audio Bridge  │
-├───────────────┬──────────────────┬──────────────────┬────────────────┤
+├───────────────┬──────────────────┬──────────────────┬──────────────┤
 │   C / C++     │       Rust       │   Display Engine │  Emulation     │
 │  (NDK/CMake)  │  (cargo-ndk)     │  Wayland / X11   │  & GPU Layer   │
 │               │                  │                  │                │
@@ -55,11 +55,11 @@ Konsekuensi untuk perencanaan:
 │ • libtalloc   │ • Package index  │ • wlroots/Xlorie │ • VirGL server │
 │ • PTY/forkpty │ • Socket router  │ • Touch/Mouse/   │ • Box64 / FEX  │
 │ • AAudio sink │ • Snapshot/tar   │   Keyboard HID   │ • Wine/Hangover│
-├───────────────┴──────────────────┴──────────────────┴────────────────┤
+├───────────────┴──────────────────┴───────────────┴──────────────┤
 │  Runtime Backends: PRoot (Non-Root) | chroot/LXC (Root) | AVF/QEMU   │
-├──────────────────────────────────────────────────────────────────────┤
+├────────────────────────────────────────────────────────────────────────────────────┤
 │           Ubuntu 24.04 · Debian 12 · Alpine · Arch ARM64             │
-└──────────────────────────────────────────────────────────────────────┘
+└────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Pembagian Bahasa yang Direkomendasikan
@@ -103,10 +103,10 @@ Bagian ini sudah tersedia di kode sumber repositori:
 - [x] Laporan build otomatis: langkah CI menulis `BUILD_REPORT.md` ke repo (isi `libproot` di dalam APK, alignment segmen LOAD `arm64-v8a`, peringatan/galat Gradle) agar hasil build bisa diperiksa tanpa menempel log.
 - [ ] Tambahkan job build APK **release** (ditunda — belum mau rilis).
 - [x] Pasang **Android NDK r27+** dan **CMake 3.22+** di pipeline CI.
-- [ ] Pasang **`cargo-ndk`** + target Rust `aarch64-linux-android` & `armv7-linux-androideabi` di pipeline CI (menunggu crate `winmobile-daemon`).
+- [x] Target Rust `aarch64-linux-android` & `armv7-linux-androideabi` + build `winmobile-daemon` di pipeline CI lewat task Gradle `buildWinmobileDaemon` (dipanggil oleh `android-build.yml` yang sudah ada). Tidak memakai `cargo-ndk`: `winmobile-daemon/build.sh` memanggil clang NDK langsung sebagai linker. Workflow terpisah (`cargo test` + build per-ABI) tersedia sebagai templat `winmobile-daemon/winmobile-daemon.workflow.yml` dan perlu dipindah manual ke `.github/workflows/` (token push otomatis tidak punya izin `workflows`). Build Android di CI lolos (PR #8: job "Tes Rust (host)", "Build daemon" untuk kedua ABI, dan "Build APK Debug" semuanya sukses).
 - [x] Batasi ABI di `app/build.gradle.kts`: `ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }` (atau `splits.abi`) sehingga hanya ARM yang dibangun.
 - [ ] Bangun APK per-ABI (`arm64-v8a`, `armeabi-v7a`, plus universal) di CI. (Saat ini CI baru menghasilkan satu APK debug yang memuat kedua ABI; belum ada pemisahan per-ABI.)
-- [x] Buat struktur modul baru (kerangka awal berisi README + stub; `native-proot/` sudah dihubungkan ke Gradle (task `buildNativeProot`) dan CI (`native-proot.yml`), `native-pty/` sudah diimplementasikan (Phase 2) dan dihubungkan ke Gradle lewat CMake, sedangkan `winmobile-daemon/` dan `display-server/` masih stub dan baru diimplementasikan di fase masing-masing):
+- [x] Buat struktur modul baru (kerangka awal berisi README + stub; `native-proot/` sudah dihubungkan ke Gradle (task `buildNativeProot`) dan CI (`native-proot.yml`), `native-pty/` sudah diimplementasikan (Phase 2) dan dihubungkan ke Gradle lewat CMake, `winmobile-daemon/` sudah diimplementasikan (Phase 3), sedangkan `display-server/` masih stub dan baru diimplementasikan di fasenya):
   - `native-pty/` (C/C++ NDK: PTY + terminal engine)
   - `native-proot/` (skrip build `libproot.so`, `libproot-loader.so`, `libtalloc.so` untuk `arm64-v8a` & `armeabi-v7a`)
   - `winmobile-daemon/` (crate Rust untuk IPC, download + SHA-256, ekstraksi rootfs, supervisor proses)
@@ -155,20 +155,26 @@ Bagian ini sudah tersedia di kode sumber repositori:
 ### Phase 3 — Rust Daemon (`winmobile-daemon`) & Snapshot RootFS
 **Tujuan:** Performa I/O, keandalan background, dan manajemen distro kelas produksi.
 
-- [ ] Buat service daemon lokal (Rust + `tokio` + Unix Domain Socket) yang berkomunikasi dengan Kotlin via JSON/Protobuf/gRPC-local.
-- [ ] Fitur daemon:
-  - **Resumable Download** + verifikasi checksum SHA-256.
-  - **Fast Extractor** (`.tar.gz`, `.tar.xz`, `.tar.zst`) yang mempertahankan *permission* & *symlink* Linux via metadata `.l2s` (kompatibel `--link2symlink`).
-  - **Snapshot / Backup / Restore** rootfs Ubuntu/Alpine.
-  - **Process Tree Monitor** real-time (PID, CPU%, RSS RAM, `kill -TERM/-KILL`).
-  - **Persistent Background Session** (ala `tmux`/daemon agar proses `npm run dev`, `python -m http.server`, `ssh` tetap hidup meski jendela terminal ditutup atau di-minimize).
+> Status centang Phase 3: kode selesai dan **build CI lolos** (PR #8: tes Rust host, build daemon `arm64-v8a` dan `armeabi-v7a`, serta APK debug, jadi cross-compile `ring`/`liblzma`/`zstd` lewat NDK dan build Kotlin sudah terverifikasi). Tes Rust juga lulus di sandbox pengembangan (`cargo test`: 36 tes unit + 2 tes integrasi lewat socket sungguhan). UI yang memakai daemon: kartu Snapshot di Linux Manager, tab Proses dan Sesi di Manajer Tugas, serta unduh/ekstrak rootfs (lihat tiga item terakhir). Belum ada uji di perangkat nyata (masuk Phase 9). Unduhan HTTPS hanya teruji sampai jabat tangan TLS (jaringan sandbox memakai CA proxy); jalur unduh/resume/SHA-256 teruji penuh lewat server HTTP lokal.
+
+- [x] Buat service daemon lokal (Rust + `tokio` + Unix Domain Socket, JSON per baris) yang berkomunikasi dengan Kotlin. (`server.rs`, protokol di `protocol.rs` dan `winmobile-daemon/README.md`; klien Kotlin `WinmobileDaemon.kt` + `DaemonProtocol.kt`; binary dikemas sebagai `libwinmobile_daemon.so` lewat task Gradle `buildWinmobileDaemon`. Socket berizin `0600`.)
+- [x] Fitur daemon:
+  - **Resumable Download** + verifikasi SHA-256 (`download.rs`: `.part` + header `Range`, 416 ditangani, server tanpa `Range` mulai ulang, checksum salah menghapus `.part`).
+  - **Fast Extractor** (`.tar`, `.tar.gz`, `.tar.xz`, `.tar.zst`; deteksi lewat magic bytes, streaming tanpa berkas sementara) yang mempertahankan *permission* & *symlink* (`extract.rs`). Hardlink diganti salinan berkas, bukan metadata `.l2s` (symlink asli sudah dipertahankan). Path `..` ditolak.
+  - **Snapshot / Backup / Restore** rootfs sebagai `.tar.zst` (`snapshot.rs`; restore lewat direktori staging, arsip rusak tidak merusak rootfs yang ada).
+  - **Process Tree Monitor** (`procs.rs`: PID, PPID, CPU%, RSS, `kill` dengan sinyal dan opsi seluruh pohon).
+  - **Persistent Background Session** (`sessions.rs`: `setsid`, log ke berkas, metadata PID + `starttime`; proses tetap hidup bila daemon berhenti). Catatan: daemon adalah proses anak aplikasi, jadi bila Android mematikan proses aplikasi, sesi ikut terancam; `SessionKeepAliveService` tetap diperlukan.
+- [x] Hubungkan daemon ke UI: kartu **Snapshot & Backup RootFS** di Linux Manager (`SnapshotCard.kt`: Buat Snapshot, daftar snapshot, Pulihkan Terbaru dengan konfirmasi ketuk-dua-kali; snapshot disimpan di `filesDir/snapshots/<distro>/`). Build CI lolos (PR #8); belum diuji di perangkat. Belum ada pilih snapshot tertentu atau hapus snapshot.
+- [x] Hubungkan Task Manager dan sesi latar belakang ke UI: tab **Proses** (`ps`/`kill` daemon: PID, PPID, CPU%, RSS, Hentikan/Paksa dengan opsi proses anak) dan tab **Sesi** (mulai sesi lewat `sh -c`, daftar + status, baca log, hentikan/paksa) di Manajer Tugas, dari `DaemonPanels.kt` (`TaskManagerWindow`, `PrimaryScrollableTabRow`). Mutex start dan handle proses daemon kini dipakai bersama semua instance `WinmobileDaemon` (companion object, `WinmobileDaemon.shared`) agar dua komponen tidak menjalankan dua daemon. Build CI lolos (PR #8); belum diuji di perangkat. Batasan: daemon hanya melihat proses milik UID aplikasi.
+- [x] `LinuxRootfsManager` memakai daemon untuk unduh/ekstrak rootfs: `downloadAndInstall` mengambil checksum SHA-256 resmi lebih dulu lalu `daemon.download` (resumable, verifikasi SHA-256 di daemon; nama berkas cache memuat awalan checksum agar `.part` dari build mirror lain tidak dilanjutkan), dan `extractArchive` memakai `daemon.extract` ke direktori sementara lalu dipindah ke rootfs (pembatalan/kegagalan tidak meninggalkan rootfs setengah jadi); berlaku juga untuk impor arsip lokal. Bila `libwinmobile_daemon.so` tidak ada di APK atau daemon gagal dijalankan, jalur Kotlin lama (`downloadFile`, `extractTarXzIntoDistro`, `tar`) dipakai seperti sebelumnya (jalur lama tidak dihapus). Build CI lolos (PR #8); belum diuji di perangkat. Batasan: kegagalan unduh lewat daemon (mis. TLS) tidak otomatis jatuh ke jalur Kotlin; hanya "daemon tidak ada/tidak jalan" yang memicu jalur lama.
 
 ---
 
 ### Phase 4 — Mode Elevated: Shizuku, ADB & Root (`su`/`chroot`/LXC)
 **Tujuan:** Membuka kecepatan *native syscall* dan menghapus hambatan SELinux sebatas yang diizinkan perangkat.
 
-- [ ] Integrasi **Shizuku API** resmi (`rikka.shizuku:api`) agar fluent bisa mengeksekusi perintah UID 2000 (*shell*) langsung tanpa kabel PC setelah diaktifkan lewat Wireless Debugging.
+- [x] **Shizuku ditanam langsung** di aplikasi (`shizuku-embedded/`: source upstream Shizuku + Shizuku-API, bukan dependensi Maven `rikka.shizuku:api`) agar Windows Mobile bisa mengeksekusi perintah UID 2000 (*shell*) tanpa root dan tanpa kabel PC. Server dijalankan lewat Wireless Debugging dengan pairing di dalam aplikasi (modul `:shizuku-adb`, kode pairing diketik lewat notifikasi), aplikasi berperan sebagai manager Shizuku (application id dan nama izin diganti agar tidak bentrok dengan Shizuku asli). Perintah dijalankan lewat user service (`ElevatedShellService`), dengan jalur cadangan ADB bila server mati. Ada kartu **Mode Elevated** di Pusat Izin (status, pairing, nyalakan server, "Aktifkan izin", "Matikan Phantom Process Killer", log). Build CI lolos; pairing, server aktif, "Aktifkan izin", dan "Matikan Phantom Process Killer" sudah dicoba di perangkat (rinciannya di `shizuku-embedded/README.md`). Batasan: server ikut berhenti bila Debugging nirkabel dimatikan, jadi Debugging nirkabel harus tetap menyala selama Mode Elevated dipakai; server juga perlu dijalankan ulang setelah reboot.
+- [ ] Penggunaan otomatis: mematikan Phantom Process Killer dan mengaktifkan izin sendiri saat server menyala, serta menghubungkan `PrivilegeBridge`/Linux Manager ke server. (Sekarang keduanya masih dipicu tombol di kartu Mode Elevated.)
 - [ ] **Root Backend (`su` / Magisk / KernelSU / APatch)**:
   - Eksekusi `chroot` asli dengan `mount --bind /dev /proc /sys /sdcard /data`.
   - Dukungan `unshare --mount --pid --uts --ipc` jika kernel perangkat mengizinkan namespace penuh.
@@ -252,8 +258,8 @@ Bagian ini sudah tersedia di kode sumber repositori:
 - [ ] Tombol `F1–F12`, seleksi teks sentuh (Pilih/Salin), ketuk URL, multi-tab (tambah/tutup/pindah tab, sesi tetap hidup di tab latar), dan scroll wheel mouse.
 
 **Uji Phase 3–8 (dikerjakan setelah fiturnya selesai dibangun):**
-- [ ] Phase 3: `winmobile-daemon` dan snapshot/restore rootfs.
-- [ ] Phase 4: mode elevated (Shizuku, ADB, `su`/`chroot`).
+- [ ] Phase 3: `winmobile-daemon` di perangkat nyata (jalan dari `nativeLibraryDir`, unduh HTTPS resume + SHA-256, ekstrak `.tar.xz` rootfs sungguhan, pasang distro lewat daemon (dan jalur cadangan Kotlin bila daemon tidak ada), snapshot/restore Ubuntu/Alpine, tab Proses/Sesi di Manajer Tugas (`ps`/`kill`), sesi latar belakang bertahan saat jendela ditutup).
+- [ ] Phase 4: mode elevated (Shizuku tertanam, ADB, `su`/`chroot`). Bagian Shizuku tertanam sudah dicoba di perangkat (pairing, server aktif, "Aktifkan izin", "Matikan Phantom Process Killer; lihat `shizuku-embedded/README.md`), tetapi uji lengkap di matriks perangkat di atas dan jalur root belum.
 - [ ] Phase 5: AVF/pKVM dan QEMU (butuh perangkat 64-bit yang mendukung).
 - [ ] Phase 6: display server Linux GUI dan akselerasi GPU.
 - [ ] Phase 7: audio, kamera, USB, jaringan, dan integrasi desktop.
@@ -268,7 +274,7 @@ Disarankan membagi pengembangan menjadi GitHub **Milestones**:
 1. `v1.1-proot-native` → Phase 0 + Phase 1 (`libproot.so` untuk `arm64-v8a` + `armeabi-v7a`, `link2symlink`, SHA-256, Phantom Process Killer guide)
 2. `v1.2-real-pty` → Phase 2 (C/C++ `forkpty` + xterm-256color + keyboard/mouse penuh)
 3. `v1.3-rust-daemon` → Phase 3 (`winmobile-daemon` + snapshot + background sessions)
-4. `v1.4-elevated-mode` → Phase 4 (Shizuku API + `su`/`chroot`/`unshare`)
+4. `v1.4-elevated-mode` → Phase 4 (Shizuku tertanam + `su`/`chroot`/`unshare`)
 5. `v2.0-gui-display` → Phase 6 + Phase 7 (X11/Wayland compositor + Turnip/Zink/VirGL + Audio AAudio + `.desktop` app integration + HDMI Desktop)
 6. `v2.5-avf-qemu` → Phase 5 (AVF/pKVM Debian/Ubuntu kernel asli + Docker + `systemd`)
 7. `v3.0-box64-wine` → Phase 8 (Box64/FEX-Emu + Wine/DXVK)
@@ -288,4 +294,3 @@ Disarankan membagi pengembangan menjadi GitHub **Milestones**:
 - **Windows Mobile** ditujukan untuk distribusi **sideload / GitHub Releases** (APK langsung), karena izin tingkat lanjut seperti `QUERY_ALL_PACKAGES`, `MANAGE_EXTERNAL_STORAGE`, `REQUEST_INSTALL_PACKAGES`, `WRITE_SETTINGS`, `SYSTEM_ALERT_WINDOW`, dan `AccessibilityService` dibatasi oleh kebijakan Google Play.
 - Selalu verifikasi checksum **SHA-256** setiap tarball rootfs dan binary native (`proot`, `qemu`, `box64`, `mesa`).
 - Jangan pernah membundel binary tanpa lisensi yang jelas atau tanpa menyertakan pemberitahuan lisensi open-source (`GPL`, `MIT`, `Apache-2.0`, `BSD`) di repositori GitHub.
-
