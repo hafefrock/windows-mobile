@@ -66,8 +66,9 @@ lalu pairing ulang.
   kelas `rikka.shizuku.server.ShizukuService` harus ada di APK. Tanpa keduanya, starter tampak sukses
   (`shizuku_starter exit with 0`) tetapi server mati seketika dan binder tidak pernah datang.
 - `app/src/main/AndroidManifest.xml`: izin `${applicationId}.permission.MANAGER` (signature) dan
-  `...permission.API_V23` (dangerous) dideklarasikan di sini, ditambah `ShizukuProvider` dengan authority
-  `${applicationId}.shizuku` (penerima binder dari server) dan layanan `ElevatedPairingService`.
+  `...permission.API_V23` (dangerous) dideklarasikan di sini, ditambah `ElevatedShizukuProvider`
+  (turunan `ShizukuProvider`) dengan authority `${applicationId}.shizuku` (penerima binder dari server)
+  dan layanan `ElevatedPairingService`.
 - `com.example.data.ElevatedModeManager`: pairing (`AdbPairingClient`), pencarian port lewat mDNS,
   menjalankan perintah shell lewat `AdbClient`, dan menyalakan server (`libshizuku.so --apk=...`).
   Memanggil `HiddenApiBypass.addHiddenApiExemptions("L")` sebelum pairing: `Conscrypt.exportKeyingMaterial`
@@ -79,8 +80,26 @@ lalu pairing ulang.
   izin via ADB, log yang bisa disalin, plus "cara lain" (root, salin perintah untuk komputer).
 - `PrivilegeBridge`: daftar perintah izin dipusatkan (`grantCommands`), dipakai skrip ADB, jalur root,
   dan mode elevated; status `isElevatedServerRunning` dari `Shizuku.pingBinder()`.
-- `Shizuku.newProcess` private di API ini. Menjalankan perintah lewat server (tanpa Wireless Debugging
-  menyala) butuh user service (AIDL + penanganan `sendUserService` di provider), belum dibuat.
+
+## User service (perintah lewat server, tanpa Debugging nirkabel menyala)
+`Shizuku.newProcess` private di API ini, tetapi `Shizuku.bindUserService` publik, jadi perintah lewat server
+dijalankan dengan user service. Tanpa AIDL dan tanpa mengubah sumber upstream; semuanya di `:app`:
+- `com.example.data.ElevatedShellService`: kelas `Binder` biasa dengan dua transaksi, `exec(command, timeoutMs)`
+  -> (kode keluar, keluaran) dan `destroy` (kode 16777115, yang dicari Shizuku). Dijalankan server di proses
+  terpisah lewat `app_process` (CLASSPATH = APK aplikasi, UID shell). Ini bukan proses aplikasi biasa: tidak ada
+  Application, jadi jangan memakai API yang butuh proses aplikasi yang sah. `ElevatedShellClient` adalah sisi
+  pemanggilnya di aplikasi.
+- `com.example.data.ElevatedShizukuProvider`: `ShizukuProvider` bawaan hanya menangani `sendBinder` dan
+  `getBinder`. Proses user service menyerahkan binder-nya lewat panggilan provider `sendUserService`
+  (lihat `ServiceStarter.sendBinder`), jadi provider turunan ini meneruskannya ke `Shizuku.attachUserService`
+  (server hanya mengizinkan manager) dan membalas dengan binder server. Atribut provider di manifest tidak berubah.
+- `ElevatedModeManager.runViaServer(command)`: `Shizuku.bindUserService` (non-daemon, tag `elevated_shell`,
+  `SHELL_SERVICE_VERSION` dinaikkan bila kode service berubah), menunggu binder maksimal 20 detik, lalu `exec`.
+  Panggilan pertama memulai prosesnya sehingga butuh beberapa detik.
+- `ElevatedModeViewModel.runPrivileged`: memakai server bila aktif, dan bila gagal atau server mati jatuh ke ADB.
+  Saat ini dipakai tombol "Matikan Phantom Process Killer"; `grantAllViaAdb` masih ADB murni.
+- Belum diuji di perangkat. Bila user service tidak tersambung, periksa logcat tag `ShizukuServiceStarter`
+  (proses user service) dan `ElevatedShizukuProvider`.
 
 ## Penggantian nama (agar tidak bentrok dengan Shizuku asli)
 Yang diganti: application id manager menjadi `com.aistudio.fluentdesktop.qvxkmr`, dan nama izin menjadi
@@ -110,7 +129,8 @@ Yang sengaja tidak diganti:
 - [x] Uji di perangkat (Android 11+): pairing berhasil, "Aktifkan izin (ADB)" berjalan tanpa galat, server
       menyala dan binder diterima aplikasi ("Server aktif"), termasuk mulai ulang server
 - [x] Workflow `shizuku-modules.yml` memanggil `:shizuku-adb:assembleDebug` langsung; pengait sementara dihapus
-- [ ] User service (AIDL) agar perintah bisa dijalankan lewat server tanpa Wireless Debugging
+- [ ] User service agar perintah bisa dijalankan lewat server tanpa Wireless Debugging
+      - Sudah dibuat (`ElevatedShellService`, `ElevatedShizukuProvider`, `ElevatedModeManager.runViaServer`), belum diuji di perangkat. Centang setelah tombol "Matikan Phantom Process Killer" terbukti jalan lewat server (log menampilkan "Lewat server Shizuku (user service)...").
 - [ ] Hubungkan `PrivilegeBridge`/Linux Manager ke server (mis. mematikan Phantom Process Killer otomatis)
-      - Sebagian: kartu Mode Elevated punya tombol "Matikan Phantom Process Killer (ADB)" (`ElevatedModeViewModel.disablePhantomKiller`, perintah dari `PhantomProcessGuard.shellCommandLine`), memakai shell Debugging nirkabel dan membaca balik hasilnya di log. Belum lewat server Shizuku (butuh user service) dan belum otomatis; belum diuji di perangkat.
+      - Sebagian: kartu Mode Elevated punya tombol "Matikan Phantom Process Killer" (`ElevatedModeViewModel.disablePhantomKiller`, perintah dari `PhantomProcessGuard.shellCommandLine`) yang memakai server Shizuku bila aktif (user service), selain itu shell Debugging nirkabel, lalu membaca balik hasilnya di log. Belum otomatis; belum diuji di perangkat.
 - [ ] Pastikan perubahan izin dari ADB terlihat di Pusat Izin setelah "Periksa Ulang Status Izin"
