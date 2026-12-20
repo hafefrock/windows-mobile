@@ -106,7 +106,7 @@ Bagian ini sudah tersedia di kode sumber repositori:
 - [ ] Pasang **`cargo-ndk`** + target Rust `aarch64-linux-android` & `armv7-linux-androideabi` di pipeline CI (menunggu crate `winmobile-daemon`).
 - [x] Batasi ABI di `app/build.gradle.kts`: `ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }` (atau `splits.abi`) sehingga hanya ARM yang dibangun.
 - [ ] Bangun APK per-ABI (`arm64-v8a`, `armeabi-v7a`, plus universal) di CI. (Saat ini CI baru menghasilkan satu APK debug yang memuat kedua ABI; belum ada pemisahan per-ABI.)
-- [x] Buat struktur modul baru (kerangka awal berisi README + stub; `native-proot/` sudah dihubungkan ke Gradle (task `buildNativeProot`) dan CI (`native-proot.yml`), sedangkan `native-pty/`, `winmobile-daemon/`, dan `display-server/` masih stub dan baru diimplementasikan di fase masing-masing):
+- [x] Buat struktur modul baru (kerangka awal berisi README + stub; `native-proot/` sudah dihubungkan ke Gradle (task `buildNativeProot`) dan CI (`native-proot.yml`), `native-pty/` sudah diimplementasikan (Phase 2) dan dihubungkan ke Gradle lewat CMake, sedangkan `winmobile-daemon/` dan `display-server/` masih stub dan baru diimplementasikan di fase masing-masing):
   - `native-pty/` (C/C++ NDK: PTY + terminal engine)
   - `native-proot/` (skrip build `libproot.so`, `libproot-loader.so`, `libtalloc.so` untuk `arm64-v8a` & `armeabi-v7a`)
   - `winmobile-daemon/` (crate Rust untuk IPC, download + SHA-256, ekstraksi rootfs, supervisor proses)
@@ -142,10 +142,12 @@ Bagian ini sudah tersedia di kode sumber repositori:
 ### Phase 2 — Real PTY & Terminal Emulator Kelas Desktop
 **Tujuan:** Mengganti `ProcessBuilder` satu-perintah menjadi terminal interaktif sejati berbasis PTY + ANSI/VT220/xterm-256color.
 
-- [ ] Implementasikan `native-pty` (C/C++ JNI) dengan `openpty()`/`forkpty()`, *non-blocking I/O*, `ioctl(TIOCSWINSZ)` saat jendela di-resize / Snap Left-Right / Maximize.
-- [ ] Bangun **VT100/xterm-256color/TrueColor parser** (atau integrasikan engine emulator terminal open-source seperti `terminal-emulator` dari Termux / `alacritty_terminal` via Rust).
+- [x] Implementasikan `native-pty` (C/C++ JNI) dengan `openpty()`/`forkpty()`, *non-blocking I/O*, `ioctl(TIOCSWINSZ)` saat jendela di-resize / Snap Left-Right / Maximize. (`native-pty/src/pty.c`: `posix_openpt` + `fork` manual, `ioctl(TIOCSWINSZ)` dipanggil dari `PtyTerminalHost.resize` setiap ukuran area terminal berubah; JNI lewat `PtyNative`/`PtySession`, dibangun via CMake di Gradle. Pembacaan keluaran memakai `read()` *blocking* di thread khusus, bukan non-blocking. Baru dipakai oleh jendela Terminal PTY untuk `/system/bin/sh`; terminal distro PRoot masih mode klasik satu-perintah. Build CI lolos (PR #4, #5); `libwinmobile_pty.so` belum diperiksa di `BUILD_REPORT.md` dan belum diuji di perangkat.)
+- [x] Bangun **VT100/xterm-256color/TrueColor parser** (atau integrasikan engine emulator terminal open-source seperti `terminal-emulator` dari Termux / `alacritty_terminal` via Rust). (Memakai engine `terminal-emulator` Termux v0.118.0 via JitPack, `TERM=xterm-256color`, `COLORTERM=truecolor`; renderer sendiri di `TerminalCanvas.kt`, scrollback 2000 baris. Build CI lolos; belum diuji di perangkat dengan `vim`/`htop`.)
 - [ ] Dukung tombol khusus desktop: `Ctrl`, `Alt`, `Esc`, `Tab`, panah, `F1–F12`, *copy/paste* clipboard, *scrollback* besar, URL clickable, dan multi-tab terminal.
+  - Status: **sudah** ada baris tombol layar `Esc`, `Tab`, `Ctrl`, `Alt`, panah, `Home`/`End`/`PgUp`/`PgDn`, `^C`, `^D`, dan scrollback lewat geser vertikal. **Belum**: tombol `F1–F12` di layar (hanya lewat keyboard fisik), *copy/paste* clipboard (callback clipboard di `PtyTerminalHost` masih kosong; `paste()` belum dihubungkan ke UI), URL clickable, dan multi-tab.
 - [ ] Dukungan **hardware keyboard & mouse** penuh (Bluetooth / USB OTG): `Ctrl+C`, `Ctrl+D`, `Ctrl+Z`, `Ctrl+Shift+C/V`, *scroll wheel*.
+  - Status: penanganan `KeyEvent` fisik sudah ada di `PtyTerminalWindow` (tombol khusus lewat `KeyHandler`, kombinasi Ctrl/Alt + huruf). **Belum**: `Ctrl+Shift+C/V` dan *scroll wheel* mouse (hanya geser sentuh). Kombinasi Ctrl+huruf dari keyboard fisik belum terverifikasi di perangkat.
 
 ---
 
