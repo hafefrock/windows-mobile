@@ -92,7 +92,8 @@ public class ServiceStarter {
     }
 
     private static boolean sendBinder(IBinder binder, String token, boolean retry) {
-        String packageName = "moe.shizuku.privileged.api";
+        // Windows Mobile: diubah. Harus sama dengan applicationId aplikasi (manager).
+        String packageName = "com.aistudio.fluentdesktop.qvxkmr";
         String name = packageName + ".shizuku";
         int userId = 0;
         IContentProvider provider = null;
