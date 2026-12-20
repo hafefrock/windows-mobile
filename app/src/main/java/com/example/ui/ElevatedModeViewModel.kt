@@ -56,14 +56,19 @@ class ElevatedModeViewModel(application: Application) : AndroidViewModel(applica
         super.onCleared()
     }
 
+    // Kolom port menerima juga alamat lengkap seperti "192.168.1.5:37115": yang diambil hanya angka
+    // setelah titik dua terakhir (IP tidak dipakai, aplikasi menyambung ke 127.0.0.1).
+    private fun portDigits(raw: String): String =
+        raw.substringAfterLast(':').filter(Char::isDigit).take(5)
+
     fun onPairingPortChange(value: String) =
-        _state.update { it.copy(pairingPort = value.filter(Char::isDigit).take(5)) }
+        _state.update { it.copy(pairingPort = portDigits(value)) }
 
     fun onPairingCodeChange(value: String) =
         _state.update { it.copy(pairingCode = value.filter(Char::isDigit).take(6)) }
 
     fun onConnectPortChange(value: String) =
-        _state.update { it.copy(connectPort = value.filter(Char::isDigit).take(5)) }
+        _state.update { it.copy(connectPort = portDigits(value)) }
 
     fun refresh() {
         _state.update { it.copy(serverRunning = manager.isServerRunning()) }

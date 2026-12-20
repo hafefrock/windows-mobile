@@ -16,6 +16,7 @@ import moe.shizuku.manager.adb.AdbKeyException
 import moe.shizuku.manager.adb.AdbMdns
 import moe.shizuku.manager.adb.AdbPairingClient
 import moe.shizuku.manager.adb.PreferenceAdbKeyStore
+import org.lsposed.hiddenapibypass.HiddenApiBypass
 import rikka.shizuku.Shizuku
 import java.net.ConnectException
 import javax.net.ssl.SSLProtocolException
@@ -33,6 +34,10 @@ import javax.net.ssl.SSLProtocolException
 class ElevatedModeManager(context: Context) {
 
     private val context: Context = context.applicationContext
+
+    init {
+        exemptHiddenApis()
+    }
 
     val isSupported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
 
@@ -73,6 +78,8 @@ class ElevatedModeManager(context: Context) {
 
     @RequiresApi(Build.VERSION_CODES.R)
     private fun pairApi30(port: Int, code: String) {
+        // Dipanggil lagi di sini (selain di init) karena pengecualian harus aktif sebelum Conscrypt dipakai.
+        exemptHiddenApis()
         val ok = AdbPairingClient(LOCAL_HOST, port, code.trim(), adbKey()).use { it.start() }
         check(ok) { "Pairing ditolak. Periksa kode dan port, lalu coba lagi." }
     }
@@ -124,5 +131,16 @@ class ElevatedModeManager(context: Context) {
         const val LOCAL_HOST = "127.0.0.1"
         private const val KEY_NAME = "windows-mobile"
         private const val PREFS = "elevated_adb"
+
+        /**
+         * AdbPairingClient memanggil Conscrypt.exportKeyingMaterial milik platform (hidden API). Tanpa
+         * pengecualian, Android 9+ menolaknya dengan NoSuchMethodError. Manager Shizuku asli melakukan
+         * hal yang sama saat aplikasi mulai.
+         */
+        fun exemptHiddenApis() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                runCatching { HiddenApiBypass.addHiddenApiExemptions("L") }
+            }
+        }
     }
 }

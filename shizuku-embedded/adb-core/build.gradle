@@ -76,6 +76,11 @@ dependencies {
     implementation libs.bouncycastle.bcpkix
     // Berisi com.android.org.conscrypt.Conscrypt (API tersembunyi) yang dipakai AdbPairingClient.
     compileOnly libs.hidden.stub
+    // AdbPairingClient memanggil Conscrypt.exportKeyingMaterial (hidden API). Tanpa pengecualian,
+    // Android 11+ menolaknya dengan NoSuchMethodError. Manager Shizuku asli memanggil
+    // HiddenApiBypass saat aplikasi mulai; di sini dipanggil dari ElevatedModeManager di :app,
+    // jadi tipe ini harus terlihat dari :app (api).
+    api libs.hiddenapibypass
     implementation libs.boringssl
     implementation libs.libcxx
 }
