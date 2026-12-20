@@ -49,14 +49,14 @@ data class DaemonSession(
  * jadi bila Android mematikan proses aplikasi, daemon ikut berhenti (sesi latar belakang
  * memakai `setsid`, tetapi tetap bergantung pada SessionKeepAliveService agar proses
  * aplikasi tidak dimatikan).
+ *
+ * Banyak komponen UI/data memakai daemon yang sama. Instance boleh dibuat bebas (mis. lewat
+ * [shared]); mutex start dan handle proses disimpan di companion object sehingga dua instance
+ * tidak pernah menjalankan dua daemon pada socket yang sama.
  */
 class WinmobileDaemon(private val context: Context) {
 
     private val nextId = AtomicLong(1)
-    private val startMutex = Mutex()
-
-    @Volatile
-    private var process: Process? = null
 
     val socketFile: File get() = File(context.filesDir, "run/winmobile-daemon.sock")
     val dataDir: File get() = File(context.filesDir, "daemon")
@@ -236,4 +236,21 @@ class WinmobileDaemon(private val context: Context) {
 
     /** Hentikan daemon (sesi latar belakang tetap hidup karena sudah terlepas lewat `setsid`). */
     suspend fun shutdown(): Result<JSONObject> = request("shutdown")
+
+    companion object {
+        // Dipakai bersama semua instance: satu daemon per proses aplikasi.
+        private val startMutex = Mutex()
+
+        @Volatile
+        private var process: Process? = null
+
+        @Volatile
+        private var sharedInstance: WinmobileDaemon? = null
+
+        /** Instance bersama per proses aplikasi (aman dipanggil dari mana saja). */
+        fun shared(context: Context): WinmobileDaemon =
+            sharedInstance ?: synchronized(this) {
+                sharedInstance ?: WinmobileDaemon(context.applicationContext).also { sharedInstance = it }
+            }
+    }
 }
