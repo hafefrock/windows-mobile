@@ -18,7 +18,7 @@ Javadoc, penyederhanaan `UserService`, dan build native `rish` (CMake -> ndk-bui
 - Milik Windows Mobile: `:shizuku-adb` (`adb-core/`), klien ADB + pairing Wireless Debugging + starter,
   tanpa UI manager. `shell` dan `manager` (UI Shizuku) sengaja tidak dipetakan.
 - Server dijalankan lewat Wireless Debugging (pairing di dalam aplikasi), UID 2000 (shell). Tanpa root.
-- `:app` bergantung pada `:api`, `:provider`, dan `:shizuku-adb` (lihat "Penyambungan ke :app").
+- `:app` bergantung pada `:api`, `:provider`, `:shizuku-adb` (compile) dan `:server`, `:starter` (runtime).
 
 ## Peran manager
 Server Shizuku mengira ada satu aplikasi "manager": ke aplikasi itulah binder dikirim, dari situ
@@ -29,9 +29,12 @@ harus sama dengan `applicationId` di `app/build.gradle.kts`
 
 ## Batasan Android
 Wireless Debugging harus aktif dan kode pairing dimasukkan; server perlu dijalankan ulang setelah reboot.
-Dialog "Pairing perangkat dengan kode" hilang bila pengguna pindah aplikasi, jadi dialog itu harus tampil
-bersama aplikasi (layar terbagi atau jendela mengambang). Manager Shizuku asli mengatasinya dengan
-notifikasi berkolom balasan; itu belum dibuat di sini.
+Dialog "Pairing perangkat dengan kode" hilang bila pengguna pindah aplikasi, sehingga kode diketik di
+kolom notifikasi (`ElevatedPairingService`), seperti manager Shizuku asli. Port koneksi berganti setiap
+Debugging nirkabel dinyalakan ulang (dicari otomatis lewat mDNS atau diisi manual). Kunci pairing
+tersimpan di data aplikasi: menghapus aplikasi atau data berarti pairing diulang. APK debug dari CI
+memakai `debug.keystore` baru di tiap build, jadi tiap pemasangan menimpa butuh hapus aplikasi dulu
+lalu pairing ulang (selesai bila keystore tetap disimpan di GitHub Secrets).
 
 ## Penyambungan Gradle
 - `settings.gradle.kts` memetakan 10 modul: 9 dengan nama proyek yang sama seperti upstream
@@ -50,7 +53,8 @@ notifikasi berkolom balasan; itu belum dibuat di sini.
   Bila didaftarkan lewat `java.srcDir`, Kotlin-nya tidak dikompilasi, build tetap hijau, dan kelasnya
   tidak ada (baru ketahuan saat `:app` gagal dengan "Unresolved reference 'manager'"). Semua task
   `compile*` dibuat bergantung pada Sync, dan `rikkax core` ditambahkan eksplisit karena POM `core-ktx`
-  menandainya opsional. `lifecycle-livedata-core` diekspos sebagai `api` karena `AdbMdns` memakai `Observer`.
+  menandainya opsional. `lifecycle-livedata-core` dan `hiddenapibypass` diekspos sebagai `api`
+  (`AdbMdns` memakai `Observer`; pairing butuh pengecualian hidden API dari `:app`).
 - CI: workflow `Shizuku Modules` (`.github/workflows/shizuku-modules.yml`, Java 21) membangun
   `assembleDebug` untuk modul-modulnya. `android-build.yml` (Java 21, jalan juga di branch ini) membangun
   seluruh proyek termasuk `:app`.
@@ -60,14 +64,22 @@ notifikasi berkolom balasan; itu belum dibuat di sini.
 
 ## Penyambungan ke :app
 - `app/build.gradle.kts`: `implementation(project(":api"))`, `:provider`, `:shizuku-adb`; Java 21
-  (javac menolak memakai kelas berversi lebih tinggi dari targetnya).
+  (javac menolak memakai kelas berversi lebih tinggi dari targetnya). `runtimeOnly(project(":server"))` dan
+  `:starter` WAJIB: server dijalankan lewat `app_process` dengan APK aplikasi sebagai CLASSPATH, jadi
+  kelas `rikka.shizuku.server.ShizukuService` harus ada di APK. Tanpa keduanya, starter tampak sukses
+  (`shizuku_starter exit with 0`) tetapi server mati seketika dan binder tidak pernah datang.
 - `app/src/main/AndroidManifest.xml`: izin `${applicationId}.permission.MANAGER` (signature) dan
   `...permission.API_V23` (dangerous) dideklarasikan di sini, ditambah `ShizukuProvider` dengan authority
-  `${applicationId}.shizuku` (penerima binder dari server).
+  `${applicationId}.shizuku` (penerima binder dari server) dan layanan `ElevatedPairingService`.
 - `com.example.data.ElevatedModeManager`: pairing (`AdbPairingClient`), pencarian port lewat mDNS,
   menjalankan perintah shell lewat `AdbClient`, dan menyalakan server (`libshizuku.so --apk=...`).
-- `com.example.ui.ElevatedModeViewModel` + `com.example.ui.screens.ElevatedModeCard`: kartu "Mode Elevated"
-  di Pusat Izin (`PermissionsHubWindow`): pairing, nyalakan server, aktifkan izin via ADB.
+  Memanggil `HiddenApiBypass.addHiddenApiExemptions("L")` sebelum pairing: `Conscrypt.exportKeyingMaterial`
+  adalah hidden API, tanpa pengecualian Android menolaknya dengan `NoSuchMethodError`.
+- `com.example.service.ElevatedPairingService`: mencari port pairing lewat mDNS dan menerima kode lewat
+  kolom balasan di notifikasi, supaya dialog Pengaturan tidak perlu ditinggalkan.
+- `com.example.ui.ElevatedModeViewModel` + `com.example.ui.screens.ElevatedModeCard`: satu kartu
+  "Mode Elevated" di Pusat Izin (`PermissionsHubWindow`): status izin, pairing, nyalakan server, aktifkan
+  izin via ADB, log yang bisa disalin, plus "cara lain" (root, salin perintah untuk komputer).
 - `PrivilegeBridge`: daftar perintah izin dipusatkan (`grantCommands`), dipakai skrip ADB, jalur root,
   dan mode elevated; status `isElevatedServerRunning` dari `Shizuku.pingBinder()`.
 - `Shizuku.newProcess` private di API ini. Menjalankan perintah lewat server (tanpa Wireless Debugging
@@ -94,13 +106,14 @@ Yang sengaja tidak diganti:
 ## Status
 - [x] Sumber upstream ditanam (`Shizuku` `b844bc4`, `Shizuku-API` `5ab1d6f`)
 - [x] Hubungkan modul ke Gradle (build CI lolos)
-- [x] Pairing Wireless Debugging + klien ADB + starter (modul `:shizuku-adb`, Kotlin-nya terkompilasi, CI lolos)
-- [x] Ganti application id manager dan nama izin (CI lolos)
-- [x] Sambungkan ke `:app`: dependensi, Java 21, izin, `ShizukuProvider`, kartu Mode Elevated (CI lolos)
+- [x] Pairing Wireless Debugging + klien ADB + starter (modul `:shizuku-adb`, Kotlin-nya terkompilasi)
+- [x] Ganti application id manager dan nama izin
+- [x] Sambungkan ke `:app`: dependensi, Java 21, izin, `ShizukuProvider`, kartu Mode Elevated
+- [x] Pairing lewat notifikasi berkolom balasan
+- [x] Uji di perangkat (Android 11+): pairing berhasil, "Aktifkan izin (ADB)" berjalan tanpa galat, server
+      menyala dan binder diterima aplikasi ("Server aktif"), termasuk mulai ulang server
 - [ ] Workflow `shizuku-modules.yml` memanggil `:shizuku-adb:assembleDebug` langsung, lalu hapus pengait sementara
-- [ ] Uji di perangkat: pairing, nyalakan server, aktifkan izin via ADB
-- [ ] Pairing lewat notifikasi berkolom balasan (tanpa layar terbagi)
+- [ ] `debug.keystore` tetap lewat GitHub Secrets (agar pemasangan menimpa tidak menghapus kunci pairing)
 - [ ] User service (AIDL) agar perintah bisa dijalankan lewat server tanpa Wireless Debugging
 - [ ] Hubungkan `PrivilegeBridge`/Linux Manager ke server (mis. mematikan Phantom Process Killer otomatis)
-
-Hanya diverifikasi sampai build CI; belum diuji di perangkat.
+- [ ] Pastikan perubahan izin dari ADB terlihat di Pusat Izin setelah "Periksa Ulang Status Izin"
