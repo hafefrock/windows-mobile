@@ -255,6 +255,16 @@ fun ElevatedModeCard(
                         Text("Aktifkan izin (ADB)", maxLines = 1)
                     }
                 }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    OutlinedButton(
+                        onClick = viewModel::disablePhantomKiller,
+                        enabled = !ui.busy,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Matikan Phantom Process Killer (ADB)", maxLines = 1)
+                    }
+                }
 
                 if (ui.log.isNotEmpty()) {
                     SelectionContainer {
