@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,10 +32,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.ElevatedModeViewModel
 import com.example.ui.components.FluentSectionCard
@@ -39,13 +46,31 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalFluentTokens
 
 /**
- * Kartu "Mode Elevated" di Pusat Izin: pairing Wireless Debugging, menyalakan server Shizuku yang
- * ditanam, dan mengaktifkan seluruh izin sistem lewat ADB, tanpa PC dan tanpa root.
+ * Kartu "Mode Elevated" di Pusat Izin: pairing Wireless Debugging (lewat notifikasi), menyalakan
+ * server Shizuku yang ditanam, dan mengaktifkan seluruh izin sistem lewat ADB, tanpa PC dan tanpa root.
  */
 @Composable
 fun ElevatedModeCard(viewModel: ElevatedModeViewModel = viewModel()) {
     val tokens = LocalFluentTokens.current
     val ui by viewModel.state.collectAsState()
+    val context = LocalContext.current
+
+    // Android 13+: kolom kode ada di notifikasi, jadi izin notifikasi wajib.
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) viewModel.startNotificationPairing() else viewModel.onNotificationPermissionDenied()
+    }
+    val onPairViaNotification: () -> Unit = {
+        val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        if (needsPermission) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            viewModel.startNotificationPairing()
+        }
+    }
 
     FluentSectionCard {
         Column(
@@ -89,13 +114,41 @@ fun ElevatedModeCard(viewModel: ElevatedModeViewModel = viewModel()) {
                 )
             } else {
                 Text(
-                    text = "1) Aktifkan Debugging nirkabel (Opsi Pengembang), lalu buka \"Pairing perangkat dengan kode\". " +
-                        "Dialog itu hilang bila Anda pindah aplikasi, jadi tampilkan bersama aplikasi ini (layar terbagi atau jendela mengambang). " +
-                        "2) Isi port dan kode, tekan Pairing (cukup sekali). 3) Nyalakan server atau aktifkan izin.",
+                    text = "Pairing (cukup sekali): 1) Aktifkan Debugging nirkabel di Opsi Pengembang. " +
+                        "2) Tekan \"Pairing lewat notifikasi\" di bawah. " +
+                        "3) Buka Pengaturan \u2192 Opsi pengembang \u2192 Debugging nirkabel \u2192 Pairing perangkat dengan kode, lalu TETAP di layar itu. " +
+                        "4) Tarik layar notifikasi, ketuk \"Masukkan kode pairing\", ketik 6 angka dari dialog. " +
+                        "5) Setelah ada pesan berhasil, kembali ke sini untuk menyalakan server atau mengaktifkan izin.",
                     style = MaterialTheme.typography.bodySmall,
                     color = tokens.inkSecondary
                 )
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = onPairViaNotification,
+                        enabled = !ui.busy,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Pairing lewat notifikasi", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = viewModel::openDeveloperSettings,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Buka Opsi Pengembang", maxLines = 1)
+                    }
+                }
+
+                Text(
+                    text = "Cara manual (butuh layar terbagi atau jendela mengambang):",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = tokens.inkSecondary
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -129,13 +182,13 @@ fun ElevatedModeCard(viewModel: ElevatedModeViewModel = viewModel()) {
                     ) {
                         Text("Deteksi port", maxLines = 1)
                     }
-                    Button(
+                    OutlinedButton(
                         onClick = viewModel::pair,
                         enabled = !ui.busy && ui.pairingPort.isNotEmpty() && ui.pairingCode.length == 6,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Pairing", maxLines = 1)
+                        Text("Pairing manual", maxLines = 1)
                     }
                 }
 

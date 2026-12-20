@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ElevatedModeManager
 import com.example.data.PrivilegeBridge
+import com.example.service.ElevatedPairingService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,6 +44,10 @@ class ElevatedModeViewModel(application: Application) : AndroidViewModel(applica
     init {
         Shizuku.addBinderReceivedListenerSticky(receivedListener)
         Shizuku.addBinderDeadListener(deadListener)
+        // Hasil pairing lewat notifikasi (ElevatedPairingService) ditampilkan di log kartu.
+        viewModelScope.launch {
+            ElevatedPairingService.events.collect { log(it) }
+        }
     }
 
     override fun onCleared() {
@@ -66,6 +71,25 @@ class ElevatedModeViewModel(application: Application) : AndroidViewModel(applica
 
     fun clearLog() {
         _state.update { it.copy(log = "") }
+    }
+
+    fun openDeveloperSettings() = privilege.openDeveloperSettings()
+
+    /** Pairing lewat notifikasi: layanan mencari port, lalu kode diketik di kolom notifikasi. */
+    fun startNotificationPairing() {
+        if (!manager.isSupported) {
+            log("Pairing Wireless Debugging butuh Android 11 ke atas.")
+            return
+        }
+        runCatching { ElevatedPairingService.start(getApplication()) }
+            .onSuccess {
+                log("Pencarian dimulai. Buka Pengaturan \u2192 Opsi pengembang \u2192 Debugging nirkabel \u2192 Pairing perangkat dengan kode, tetap di layar itu, lalu tarik layar notifikasi dan ketik kode di notifikasi.")
+            }
+            .onFailure { log("Gagal memulai layanan pairing: ${it.localizedMessage ?: it.javaClass.simpleName}") }
+    }
+
+    fun onNotificationPermissionDenied() {
+        log("Izin notifikasi ditolak, jadi kolom kode tidak bisa tampil. Izinkan notifikasi untuk aplikasi ini, atau isi port dan kode secara manual di bawah (butuh layar terbagi).")
     }
 
     fun detectPairingPort() = launchBusy {
