@@ -13,6 +13,9 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{mpsc, Notify};
 
+/// Penanda pembatalan operasi karena koneksi klien terputus.
+struct Cancelled;
+
 pub async fn serve(socket: PathBuf, data_dir: PathBuf) -> std::io::Result<()> {
     serve_with_ready(socket, data_dir, None).await
 }
@@ -92,7 +95,12 @@ async fn connection(stream: UnixStream, data_dir: PathBuf, stop: Arc<Notify>) {
             let res = tokio::task::spawn_blocking(move || {
                 let txp = tx2.clone();
                 let progress = move |stage: &str, done: u64, total: u64| {
-                    let _ = txp.send(progress_line(id, stage, done, total));
+                    // Klien memutus koneksi (mis. tombol Batal): hentikan operasi panjang dengan
+                    // unwinding tanpa pesan panik. Kerja sebagian dibiarkan apa adanya (unduhan
+                    // .part tetap bisa dilanjutkan; pemanggil membersihkan hasil ekstraksi).
+                    if txp.send(progress_line(id, stage, done, total)).is_err() {
+                        std::panic::resume_unwind(Box::new(Cancelled));
+                    }
                 };
                 let ctx = Ctx { data_dir: dd, progress: &progress };
                 let out = handle(env.req, &ctx);
@@ -113,8 +121,12 @@ async fn connection(stream: UnixStream, data_dir: PathBuf, stop: Arc<Notify>) {
                     }
                 }
                 Err(e) => {
-                    eprintln!("handler panik: {e}");
-                    let _ = tx_panic.send(err_line(id, "galat internal daemon (handler panik)"));
+                    // Pembatalan karena klien memutus koneksi bukan galat; selain itu panik sungguhan.
+                    let cancelled = e.is_panic() && e.into_panic().is::<Cancelled>();
+                    if !cancelled {
+                        eprintln!("handler panik");
+                        let _ = tx_panic.send(err_line(id, "galat internal daemon (handler panik)"));
+                    }
                 }
             }
         });

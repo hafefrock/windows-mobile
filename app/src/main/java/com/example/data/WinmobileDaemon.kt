@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.LocalSocket
 import android.net.LocalSocketAddress
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -40,19 +43,20 @@ data class DaemonSession(
  * `nativeLibraryDir` (sama seperti `libproot.so`). Komunikasi lewat Unix Domain Socket di
  * `filesDir/run/` (izin 0600, hanya UID aplikasi). Satu koneksi per perintah.
  *
- * Catatan: perintah panjang (unduh/ekstrak/snapshot) belum bisa dibatalkan di tengah jalan;
- * coroutine yang dibatalkan hanya berhenti menunggu hasil. Daemon adalah proses anak aplikasi,
+ * Pembatalan: membatalkan coroutine menutup koneksi, dan daemon menghentikan operasi panjang
+ * (unduh/ekstrak/snapshot) yang sedang berjalan; hasil sebagian (mis. berkas `.part` atau
+ * direktori ekstraksi) dibiarkan dan harus dibersihkan pemanggil. Daemon adalah proses anak aplikasi,
  * jadi bila Android mematikan proses aplikasi, daemon ikut berhenti (sesi latar belakang
  * memakai `setsid`, tetapi tetap bergantung pada SessionKeepAliveService agar proses
  * aplikasi tidak dimatikan).
+ *
+ * Banyak komponen UI/data memakai daemon yang sama. Instance boleh dibuat bebas (mis. lewat
+ * [shared]); mutex start dan handle proses disimpan di companion object sehingga dua instance
+ * tidak pernah menjalankan dua daemon pada socket yang sama.
  */
 class WinmobileDaemon(private val context: Context) {
 
     private val nextId = AtomicLong(1)
-    private val startMutex = Mutex()
-
-    @Volatile
-    private var process: Process? = null
 
     val socketFile: File get() = File(context.filesDir, "run/winmobile-daemon.sock")
     val dataDir: File get() = File(context.filesDir, "daemon")
@@ -69,7 +73,13 @@ class WinmobileDaemon(private val context: Context) {
         onProgress: (DaemonMessage.Progress) -> Unit = {}
     ): DaemonMessage.Result = withContext(Dispatchers.IO) {
         val id = nextId.getAndIncrement()
-        LocalSocket().use { socket ->
+        val socket = LocalSocket()
+        // Pembatalan coroutine menutup socket; daemon mendeteksi koneksi putus dan menghentikan
+        // operasi panjang (unduh/ekstrak/snapshot) yang sedang berjalan.
+        val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+            if (cause is CancellationException) runCatching { socket.close() }
+        }
+        try {
             socket.connect(LocalSocketAddress(socketFile.path, LocalSocketAddress.Namespace.FILESYSTEM))
             if (timeoutMs > 0) socket.soTimeout = timeoutMs
             val writer = socket.outputStream.bufferedWriter(Charsets.UTF_8)
@@ -87,6 +97,9 @@ class WinmobileDaemon(private val context: Context) {
                 }
             }
             result
+        } finally {
+            cancelHandle?.dispose()
+            runCatching { socket.close() }
         }
     }
 
@@ -223,4 +236,21 @@ class WinmobileDaemon(private val context: Context) {
 
     /** Hentikan daemon (sesi latar belakang tetap hidup karena sudah terlepas lewat `setsid`). */
     suspend fun shutdown(): Result<JSONObject> = request("shutdown")
+
+    companion object {
+        // Dipakai bersama semua instance: satu daemon per proses aplikasi.
+        private val startMutex = Mutex()
+
+        @Volatile
+        private var process: Process? = null
+
+        @Volatile
+        private var sharedInstance: WinmobileDaemon? = null
+
+        /** Instance bersama per proses aplikasi (aman dipanggil dari mana saja). */
+        fun shared(context: Context): WinmobileDaemon =
+            sharedInstance ?: synchronized(this) {
+                sharedInstance ?: WinmobileDaemon(context.applicationContext).also { sharedInstance = it }
+            }
+    }
 }

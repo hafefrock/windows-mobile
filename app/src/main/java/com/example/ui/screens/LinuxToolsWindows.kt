@@ -48,7 +48,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -86,6 +87,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import com.example.data.WindowSnapMode
+import com.example.data.WinmobileDaemon
 import com.example.ui.components.DesktopWindowCaptionButtons
 import com.example.ui.components.FluentGlassSurface
 import com.example.ui.components.FluentSectionCard
@@ -577,8 +579,10 @@ fun TaskManagerWindow(
     modifier: Modifier = Modifier
 ) {
     val tokens = LocalFluentTokens.current
+    val context = LocalContext.current
+    val daemon = remember { WinmobileDaemon.shared(context) }
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Kinerja", "Mount FS", "Kernel")
+    val tabs = listOf("Kinerja", "Mount FS", "Kernel", "Proses", "Sesi")
 
     FluentGlassSurface(
         modifier = modifier
@@ -596,10 +600,11 @@ fun TaskManagerWindow(
                 accentStart = Color(0xFF10B981),
                 accentEnd = Color(0xFF047857)
             )
-            PrimaryTabRow(
+            PrimaryScrollableTabRow(
                 selectedTabIndex = selectedTab,
                 containerColor = Color.Transparent,
-                contentColor = tokens.accent
+                contentColor = tokens.accent,
+                edgePadding = 8.dp
             ) {
                 tabs.forEachIndexed { idx, title ->
                     Tab(
@@ -823,6 +828,12 @@ fun TaskManagerWindow(
                             }
                         }
                     }
+
+                    // Proses & sesi latar belakang lewat winmobile-daemon (Phase 3). Panel dimuat ulang
+                    // sendiri tiap 3 detik selama tabnya terlihat.
+                    3 -> DaemonProcessesPanel(daemon = daemon, modifier = Modifier.fillMaxWidth())
+
+                    4 -> DaemonSessionsPanel(daemon = daemon, modifier = Modifier.fillMaxWidth())
                 }
 
                 Row(

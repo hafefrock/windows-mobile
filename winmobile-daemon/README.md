@@ -46,6 +46,7 @@ Satu koneksi boleh mengirim banyak permintaan paralel (cocokkan lewat `id`).
   dibuat (belum diperlukan: symlink asli sudah dipertahankan).
 - **Snapshot**: `.tar.zst`; isi `proc/sys/dev/run/tmp` tidak disimpan. Restore mengekstrak ke
   `<rootfs>.restoring` dulu lalu menukar, sehingga arsip rusak tidak merusak rootfs yang ada.
+- **Pembatalan**: bila klien memutus koneksi saat operasi panjang berjalan (`download`/`extract`/`snapshot_*`), daemon menghentikan operasi itu pada pesan progres berikutnya. Hasil sebagian (mis. `<dest>.part`, direktori ekstraksi) dibiarkan.
 - **Sesi latar belakang**: proses dijalankan dengan `setsid`, log di `<data-dir>/sessions/<nama>.log`,
   metadata di `<nama>.json`; tetap hidup bila daemon berhenti dan ditemukan lagi oleh daemon baru.
 

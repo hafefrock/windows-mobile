@@ -317,6 +317,9 @@ fun LinuxRootfsWindow(
                     onCopyAdbCommand = onCopyAdbCommand
                 )
 
+                // Snapshot / Backup / Restore rootfs lewat winmobile-daemon (Phase 3)
+                SnapshotCard(env = env)
+
                 // Official Android 15/16 AVF Debian VM detection
                 if (env.isAvfTerminalInstalled) {
                     FluentSectionCard {
