@@ -4,8 +4,7 @@ Phase 4 (mode elevated): Shizuku ditanam di dalam aplikasi, tanpa root dan tanpa
 
 ## Sumber
 Seluruh isi zip yang diunggah (`shizuku-master/`, `shizuku-api/`) sudah diekstrak apa adanya
-ke repo ini (commit `7e02954`). Workflow ekstraksi sementara sudah dihapus, jadi tidak ada
-lagi yang perlu dipindah ke `.github/workflows/`:
+ke repo ini (commit `7e02954`). Workflow ekstraksi sementara sudah dihapus:
 - `shizuku-embedded/Shizuku/`     (commit `b844bc4`)
 - `shizuku-embedded/Shizuku-API/` (commit `5ab1d6f`)
 
@@ -15,32 +14,31 @@ Javadoc, penyederhanaan `UserService`, dan build native `rish` (CMake -> ndk-bui
 
 ## Yang dipakai build
 - Dari Shizuku-API: `aidl`, `shared`, `server-shared`, `rish`, `provider`, `api`
-- Dari Shizuku: `server`, `starter`, `common`, `shell`, serta kode `manager` (adb, starter, jni)
+- Dari Shizuku: `server`, `starter`, `common`; `shell` dan `manager` (adb, pairing, jni) belum dipetakan
 - Server dijalankan lewat Wireless Debugging (pairing di dalam aplikasi), UID 2000 (shell). Tanpa root.
 
 ## Batasan Android
 Wireless Debugging harus aktif dan kode pairing dimasukkan; server perlu dijalankan ulang setelah reboot.
 
-## Catatan untuk langkah "Hubungkan modul ke Gradle"
-Versi toolchain upstream berbeda dari repo ini, jadi modul tidak bisa langsung di-`include`
-tanpa penyesuaian:
-
-| | Repo ini | `Shizuku/` | `Shizuku-API/` |
-|---|---|---|---|
-| AGP | 9.1.1 | 8.10.1 | 9.5.0 (plugin `com.android.settings`) |
-| Kotlin | 2.4.21 | 2.1.21 (plugin `kotlin.android`) | dimatikan (`enableKotlin = false`) |
-| NDK | 27.2.12479018 | CMake 3.31+, prefab `boringssl` + `libcxx` | 30.0.16248370 |
-| Lain-lain | `minSdk` 24 | plugin `refine`, `autoresconfig`, `materialthemebuilder`; hidden-api 4.4.0 | `compileSdk`/`minSdk` diset lewat settings plugin; hidden-api 4.5.0 |
-
-Perkiraan urutan yang paling kecil risikonya: modul Java murni dulu (`aidl`, `shared`, `api`,
-`provider`, `server-shared`), lalu `common`/`starter`/`server`, terakhir kode `manager`
-(adb, pairing, jni). Tiap langkah diverifikasi lewat build CI.
+## Penyambungan Gradle
+- `settings.gradle.kts` memetakan 9 modul dengan nama proyek yang sama seperti upstream
+  (`:aidl`, `:shared`, `:api`, `:provider`, `:rish`, `:server-shared`, `:server`, `:starter`, `:common`).
+- `shizuku-defaults.gradle` (dipanggil dari `build.gradle.kts` root) menggantikan pengaturan bawaan
+  upstream: compileSdk 37, minSdk 24, NDK 27.2.12479018, Java 21. Tidak menyentuh `:app`.
+- Dependensi di `gradle/libs.versions.toml`: hidden-api 4.4.0, refine 4.4.0, boringssl, libcxx 27.0.12077973
+  (mengikuti NDK 27), bcpkix, hiddenapibypass.
+- File upstream yang diubah: `Shizuku/server/build.gradle` (plugin `kotlin.android` dihapus, AGP 9 punya
+  Kotlin bawaan) dan `Shizuku-API/rish/build.gradle` (libcxx dari version catalog).
+- CI: workflow `Shizuku Modules` (`.github/workflows/shizuku-modules.yml`, Java 21) membangun
+  `assembleDebug` untuk kesembilan modul. Run #1 di branch ini lolos (commit `4ad7739`).
+  `android-build.yml` untuk `:app` tetap memakai Java 17 dan belum bergantung pada modul ini.
 
 ## Status
 - [x] Sumber upstream ditanam (`Shizuku` `b844bc4`, `Shizuku-API` `5ab1d6f`)
-- [ ] Hubungkan modul ke Gradle
-- [ ] Pairing Wireless Debugging + klien ADB (dari manager/adb, jni)
-- [ ] Sambungkan ke PrivilegeBridge dan Linux Manager
+- [x] Hubungkan modul ke Gradle (9 modul, build CI lolos)
+- [ ] Pairing Wireless Debugging + klien ADB (dari manager/adb, jni) — butuh pemetaan `manager`
+      (boringssl, bcpkix, hiddenapibypass sudah ada di version catalog)
+- [ ] Sambungkan ke PrivilegeBridge dan Linux Manager (`:app` belum bergantung pada modul Shizuku)
 - [ ] Ganti package/authority/izin agar tidak bentrok dengan Shizuku asli
 
-Belum dibangun, belum diuji di perangkat.
+Hanya diverifikasi sampai build CI; belum diuji di perangkat.
