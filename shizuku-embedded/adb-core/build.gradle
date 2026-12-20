@@ -58,7 +58,10 @@ tasks.named('preBuild') { dependsOn(syncUpstreamSources) }
 
 dependencies {
     implementation libs.androidx.core.ktx
-    implementation 'androidx.lifecycle:lifecycle-livedata-core:2.8.7'
+    // Windows Mobile: diubah dari implementation menjadi api. Konstruktor AdbMdns menerima
+    // androidx.lifecycle.Observer, jadi tipe ini terlihat di API publik modul dan harus dapat
+    // dikompilasi dari :app.
+    api 'androidx.lifecycle:lifecycle-livedata-core:2.8.7'
     implementation 'dev.rikka.rikkax.core:core-ktx:1.4.1'
     implementation libs.bouncycastle.bcpkix
     // Berisi com.android.org.conscrypt.Conscrypt (API tersembunyi) yang dipakai AdbPairingClient.

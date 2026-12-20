@@ -9,6 +9,7 @@ import android.os.Build
 import android.provider.Settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import rikka.shizuku.Shizuku
 import java.io.File
 
 data class PrivilegeBridgeState(
@@ -21,7 +22,9 @@ data class PrivilegeBridgeState(
     val isRootAvailable: Boolean = false,
     val isAccessibilityEnabled: Boolean = false,
     val adbGrantScript: String = "",
-    val adbProotPushCommand: String = ""
+    val adbProotPushCommand: String = "",
+    // Phase 4: server Shizuku yang ditanam (shizuku-embedded/) sedang hidup dan binder-nya sudah diterima.
+    val isElevatedServerRunning: Boolean = false
 )
 
 class PrivilegeBridge(private val context: Context) {
@@ -50,6 +53,7 @@ class PrivilegeBridge(private val context: Context) {
             true
         }.getOrDefault(false)
         val suExists = findSuBinary() != null
+        val elevatedRunning = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
 
         val grantScript = buildAdbGrantScript(pkg)
         val pushProotCmd = "adb push proot /data/local/tmp/proot && adb shell chmod 755 /data/local/tmp/proot"
@@ -64,32 +68,15 @@ class PrivilegeBridge(private val context: Context) {
             isRootAvailable = suExists,
             isAccessibilityEnabled = isAccessibilityEnabled,
             adbGrantScript = grantScript,
-            adbProotPushCommand = pushProotCmd
+            adbProotPushCommand = pushProotCmd,
+            isElevatedServerRunning = elevatedRunning
         )
     }
 
-    fun buildAdbGrantScript(pkg: String): String {
+    /** Daftar perintah shell yang memberi seluruh izin sistem; dipakai oleh skrip ADB, root, dan mode elevated. */
+    fun grantCommands(pkg: String): List<String> {
         val a11yComponent = "$pkg/com.example.service.FluentAccessibilityService"
-        return buildString {
-            append("adb shell \"")
-            append("pm grant $pkg android.permission.WRITE_SECURE_SETTINGS; ")
-            append("pm grant $pkg android.permission.DUMP; ")
-            append("pm grant $pkg android.permission.PACKAGE_USAGE_STATS; ")
-            append("appops set $pkg MANAGE_EXTERNAL_STORAGE allow; ")
-            append("appops set $pkg WRITE_SETTINGS allow; ")
-            append("appops set $pkg REQUEST_INSTALL_PACKAGES allow; ")
-            append("appops set $pkg SYSTEM_ALERT_WINDOW allow; ")
-            append("settings put secure enabled_accessibility_services $a11yComponent; ")
-            append("settings put secure accessibility_enabled 1")
-            append("\"")
-        }
-    }
-
-    suspend fun grantAllViaRoot(): Result<String> = withContext(Dispatchers.IO) {
-        val su = findSuBinary() ?: return@withContext Result.failure(IllegalStateException("Akses root (su) tidak ditemukan."))
-        val pkg = context.packageName
-        val a11yComponent = "$pkg/com.example.service.FluentAccessibilityService"
-        val commands = listOf(
+        return listOf(
             "pm grant $pkg android.permission.WRITE_SECURE_SETTINGS",
             "pm grant $pkg android.permission.DUMP",
             "pm grant $pkg android.permission.PACKAGE_USAGE_STATS",
@@ -99,7 +86,19 @@ class PrivilegeBridge(private val context: Context) {
             "appops set $pkg SYSTEM_ALERT_WINDOW allow",
             "settings put secure enabled_accessibility_services $a11yComponent",
             "settings put secure accessibility_enabled 1"
-        ).joinToString("; ")
+        )
+    }
+
+    /** Perintah yang sama dalam satu baris, untuk dijalankan langsung di shell (tanpa awalan adb). */
+    fun grantCommandLine(): String = grantCommands(context.packageName).joinToString("; ")
+
+    fun buildAdbGrantScript(pkg: String): String {
+        return "adb shell \"" + grantCommands(pkg).joinToString("; ") + "\""
+    }
+
+    suspend fun grantAllViaRoot(): Result<String> = withContext(Dispatchers.IO) {
+        val su = findSuBinary() ?: return@withContext Result.failure(IllegalStateException("Akses root (su) tidak ditemukan."))
+        val commands = grantCommandLine()
         runCatching {
             val p = ProcessBuilder(su, "-c", commands).redirectErrorStream(true).start()
             val out = p.inputStream.bufferedReader().readText().trim()
