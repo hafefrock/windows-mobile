@@ -145,10 +145,10 @@ Bagian ini sudah tersedia di kode sumber repositori:
 
 - [x] Implementasikan `native-pty` (C/C++ JNI) dengan `openpty()`/`forkpty()`, *non-blocking I/O*, `ioctl(TIOCSWINSZ)` saat jendela di-resize / Snap Left-Right / Maximize. (`native-pty/src/pty.c`: `posix_openpt` + `fork` manual, `ioctl(TIOCSWINSZ)` dipanggil dari `PtyTerminalHost.resize` setiap ukuran area terminal berubah; JNI lewat `PtyNative`/`PtySession`, dibangun via CMake di Gradle. Pembacaan keluaran memakai `read()` *blocking* di thread khusus, bukan non-blocking. Baru dipakai oleh jendela Terminal PTY untuk `/system/bin/sh`; terminal distro PRoot masih mode klasik satu-perintah. Build CI lolos (PR #4, #5); `libwinmobile_pty.so` belum diperiksa di `BUILD_REPORT.md` dan belum diuji di perangkat.)
 - [x] Bangun **VT100/xterm-256color/TrueColor parser** (atau integrasikan engine emulator terminal open-source seperti `terminal-emulator` dari Termux / `alacritty_terminal` via Rust). (Memakai engine `terminal-emulator` Termux v0.118.0 via JitPack, `TERM=xterm-256color`, `COLORTERM=truecolor`; renderer sendiri di `TerminalCanvas.kt`, scrollback 2000 baris. Build CI lolos; belum diuji di perangkat dengan `vim`/`htop`.)
-- [ ] Dukung tombol khusus desktop: `Ctrl`, `Alt`, `Esc`, `Tab`, panah, `F1–F12`, *copy/paste* clipboard, *scrollback* besar, URL clickable, dan multi-tab terminal.
-  - Status: **sudah** ada baris tombol layar `Esc`, `Tab`, `Ctrl`, `Alt`, panah, `Home`/`End`/`PgUp`/`PgDn`, `^C`, `^D`, scrollback lewat geser vertikal, serta tombol **Salin** (seluruh isi terminal ke clipboard) dan **Tempel** (clipboard ke proses, bracketed-paste lewat emulator). Build CI lolos (commit `ba9f174`); belum diuji di perangkat. **Belum**: tombol `F1–F12` di layar (hanya lewat keyboard fisik), seleksi teks dengan sentuhan (Salin masih seluruh isi terminal), URL clickable, dan multi-tab.
-- [ ] Dukungan **hardware keyboard & mouse** penuh (Bluetooth / USB OTG): `Ctrl+C`, `Ctrl+D`, `Ctrl+Z`, `Ctrl+Shift+C/V`, *scroll wheel*.
-  - Status: penanganan `KeyEvent` fisik sudah ada di `PtyTerminalWindow` (tombol khusus lewat `KeyHandler`, kombinasi Ctrl/Alt + huruf) dan `Ctrl+Shift+C` / `Ctrl+Shift+V` sudah dipetakan ke Salin/Tempel (build CI lolos, belum diuji di perangkat). **Belum**: *scroll wheel* mouse (hanya geser sentuh). Kombinasi Ctrl+huruf (`Ctrl+C`/`D`/`Z`) dari keyboard fisik belum terverifikasi di perangkat.
+- [x] Dukung tombol khusus desktop: `Ctrl`, `Alt`, `Esc`, `Tab`, panah, `F1–F12`, *copy/paste* clipboard, *scrollback* besar, URL clickable, dan multi-tab terminal.
+  - Status: baris tombol layar `Esc`, `Tab`, `Ctrl`, `Alt`, panah, `Home`/`End`/`PgUp`/`PgDn`, `^C`, `^D`; tombol `Fn` membuka baris `F1–F12`; scrollback lewat geser vertikal; tombol **Pilih** mengaktifkan seleksi teks dengan sentuhan (geser jari, area disorot), **Salin** menyalin seleksi (atau seluruh isi terminal bila tak ada seleksi) dan **Tempel** menempel clipboard (bracketed-paste lewat emulator); ketuk URL `http(s)://` untuk membukanya di browser; multi-tab (maks. 8, tombol `+` dan `×`, tiap tab punya PTY sendiri yang tetap berjalan saat tidak aktif). Build CI lolos (PR #6); belum diuji di perangkat. Batasan: URL yang terpecah ke dua baris belum terdeteksi, dan pemetaan kolom ke URL mengasumsikan karakter lebar-tunggal.
+- [x] Dukungan **hardware keyboard & mouse** penuh (Bluetooth / USB OTG): `Ctrl+C`, `Ctrl+D`, `Ctrl+Z`, `Ctrl+Shift+C/V`, *scroll wheel*.
+  - Status: penanganan `KeyEvent` fisik di `PtyTerminalWindow` (tombol khusus lewat `KeyHandler`, kombinasi Ctrl/Alt + huruf), `Ctrl+Shift+C` / `Ctrl+Shift+V` dipetakan ke Salin/Tempel, dan *scroll wheel* mouse menggulir scrollback (satu takik = 3 baris, di `TerminalCanvas`). Build CI lolos (PR #6); belum diuji di perangkat, termasuk `Ctrl+C`/`D`/`Z` dari keyboard fisik dan scroll wheel (masuk Phase 9). Scroll wheel tidak berlaku di alternate screen (`vim`/`htop`).
 
 ---
 
@@ -249,6 +249,7 @@ Bagian ini sudah tersedia di kode sumber repositori:
 - [ ] `vim`, `htop`, dan warna TrueColor tampil benar di terminal.
 - [ ] Salin/Tempel, scrollback, dan tombol khusus (`Ctrl`, `Alt`, `Esc`, `Tab`, panah).
 - [ ] Keyboard fisik: `Ctrl+C`, `Ctrl+D`, `Ctrl+Z`, `Ctrl+Shift+C/V`.
+- [ ] Tombol `F1–F12`, seleksi teks sentuh (Pilih/Salin), ketuk URL, multi-tab (tambah/tutup/pindah tab, sesi tetap hidup di tab latar), dan scroll wheel mouse.
 
 **Uji Phase 3–8 (dikerjakan setelah fiturnya selesai dibangun):**
 - [ ] Phase 3: `winmobile-daemon` dan snapshot/restore rootfs.
@@ -287,3 +288,4 @@ Disarankan membagi pengembangan menjadi GitHub **Milestones**:
 - **Windows Mobile** ditujukan untuk distribusi **sideload / GitHub Releases** (APK langsung), karena izin tingkat lanjut seperti `QUERY_ALL_PACKAGES`, `MANAGE_EXTERNAL_STORAGE`, `REQUEST_INSTALL_PACKAGES`, `WRITE_SETTINGS`, `SYSTEM_ALERT_WINDOW`, dan `AccessibilityService` dibatasi oleh kebijakan Google Play.
 - Selalu verifikasi checksum **SHA-256** setiap tarball rootfs dan binary native (`proot`, `qemu`, `box64`, `mesa`).
 - Jangan pernah membundel binary tanpa lisensi yang jelas atau tanpa menyertakan pemberitahuan lisensi open-source (`GPL`, `MIT`, `Apache-2.0`, `BSD`) di repositori GitHub.
+
