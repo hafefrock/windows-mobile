@@ -2,7 +2,7 @@ name: Android Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/elevated-mode]
     paths-ignore:
       - "BUILD_REPORT.md"
   pull_request:
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       - uses: actions/setup-python@v5
         with:
@@ -97,3 +97,4 @@ jobs:
           git commit -m "ci: laporan build otomatis [skip ci]" || exit 0
           git pull --rebase origin main || true
           git push || true
+          
