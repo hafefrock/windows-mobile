@@ -26,9 +26,11 @@ subprojects { sub ->
 
 // SEMENTARA: workflow "Shizuku Modules" belum memanggil :shizuku-adb:assembleDebug (file workflow
 // tidak bisa diubah dari sini), jadi modul itu dikaitkan ke :common agar ikut terbangun di CI.
+// Task assembleDebug milik AGP baru dibuat setelah afterEvaluate, jadi dicari secara malas
+// (matching + configureEach) dan bukan dengan tasks.named.
 // Hapus blok ini setelah workflow memanggil `./gradlew assembleDebug` atau menambah task tsb.
 project(':common') {
-    afterEvaluate {
-        tasks.named('assembleDebug') { dependsOn ':shizuku-adb:assembleDebug' }
+    tasks.matching { it.name == 'assembleDebug' }.configureEach {
+        dependsOn ':shizuku-adb:assembleDebug'
     }
 }
