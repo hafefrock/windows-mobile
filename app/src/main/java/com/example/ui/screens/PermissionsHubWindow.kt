@@ -168,6 +168,7 @@ fun PermissionsHubWindow(
                                 append("WRITE_SECURE_SETTINGS: ${if (privilegeBridge.hasWriteSecureSettings) "Aktif" else "Belum"}")
                                 append(" • DUMP: ${if (privilegeBridge.hasDumpPermission) "Aktif" else "Belum"}")
                                 append(" • ADB: ${if (privilegeBridge.isAdbEnabled) "Aktif" else "Mati"}")
+                                append(" • Server elevated: ${if (privilegeBridge.isElevatedServerRunning) "Aktif" else "Mati"}")
                             },
                             style = TextStyle(fontFamily = JetBrainsMonoFontFamily, fontSize = 10.5.sp, color = tokens.inkSecondary)
                         )
@@ -231,6 +232,9 @@ fun PermissionsHubWindow(
                         }
                     }
                 }
+
+                // Phase 4: mode elevated bawaan aplikasi (pairing, server Shizuku tertanam, izin via ADB)
+                ElevatedModeCard()
 
                 Spacer(Modifier.height(4.dp))
                 OutlinedButton(
