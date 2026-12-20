@@ -116,4 +116,5 @@ Yang sengaja tidak diganti:
 - [ ] `debug.keystore` tetap lewat GitHub Secrets (agar pemasangan menimpa tidak menghapus kunci pairing)
 - [ ] User service (AIDL) agar perintah bisa dijalankan lewat server tanpa Wireless Debugging
 - [ ] Hubungkan `PrivilegeBridge`/Linux Manager ke server (mis. mematikan Phantom Process Killer otomatis)
+      - Sebagian: kartu Mode Elevated punya tombol "Matikan Phantom Process Killer (ADB)" (`ElevatedModeViewModel.disablePhantomKiller`, perintah dari `PhantomProcessGuard.shellCommandLine`), memakai shell Debugging nirkabel dan membaca balik hasilnya di log. Belum lewat server Shizuku (butuh user service) dan belum otomatis; belum diuji di perangkat.
 - [ ] Pastikan perubahan izin dari ADB terlihat di Pusat Izin setelah "Periksa Ulang Status Izin"
