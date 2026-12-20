@@ -23,8 +23,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -36,6 +38,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
@@ -43,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.PrivilegeBridgeState
 import com.example.ui.ElevatedModeViewModel
 import com.example.ui.components.FluentSectionCard
 import com.example.ui.theme.FluentSuccess
@@ -52,9 +56,17 @@ import com.example.ui.theme.LocalFluentTokens
 /**
  * Kartu "Mode Elevated" di Pusat Izin: pairing Wireless Debugging (lewat notifikasi), menyalakan
  * server Shizuku yang ditanam, dan mengaktifkan seluruh izin sistem lewat ADB, tanpa PC dan tanpa root.
+ * Di bagian bawah ada "cara lain" (root, atau perintah untuk dijalankan dari PC) yang dulu berada di
+ * kartu terpisah "Shizuku / Wireless ADB / Root".
  */
 @Composable
-fun ElevatedModeCard(viewModel: ElevatedModeViewModel = viewModel()) {
+fun ElevatedModeCard(
+    privilegeBridge: PrivilegeBridgeState = PrivilegeBridgeState(),
+    onGrantAllViaRoot: () -> Unit = {},
+    onCopyAdbGrantScript: () -> Unit = {},
+    onCopyAdbProotPush: () -> Unit = {},
+    viewModel: ElevatedModeViewModel = viewModel()
+) {
     val tokens = LocalFluentTokens.current
     val ui by viewModel.state.collectAsState()
     val context = LocalContext.current
@@ -113,6 +125,20 @@ fun ElevatedModeCard(viewModel: ElevatedModeViewModel = viewModel()) {
                     }
                 }
             }
+
+            Text(
+                text = buildString {
+                    append("WRITE_SECURE_SETTINGS: ${if (privilegeBridge.hasWriteSecureSettings) "Aktif" else "Belum"}")
+                    append(" \u2022 DUMP: ${if (privilegeBridge.hasDumpPermission) "Aktif" else "Belum"}")
+                    append(" \u2022 ADB: ${if (privilegeBridge.isAdbEnabled) "Aktif" else "Mati"}")
+                    append(" \u2022 Server: ${if (ui.serverRunning) "Aktif" else "Mati"}")
+                },
+                style = TextStyle(
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 10.5.sp,
+                    color = tokens.inkSecondary
+                )
+            )
 
             if (!ui.supported) {
                 Text(
@@ -264,6 +290,46 @@ fun ElevatedModeCard(viewModel: ElevatedModeViewModel = viewModel()) {
                             Text("Bersihkan log", maxLines = 1)
                         }
                     }
+                }
+            }
+
+            // Cara lain: root (bila ada) dan perintah untuk dijalankan dari komputer.
+            Text(
+                text = "Cara lain (root atau komputer):",
+                style = MaterialTheme.typography.labelSmall,
+                color = tokens.inkSecondary
+            )
+            if (privilegeBridge.isRootAvailable) {
+                Button(
+                    onClick = onGrantAllViaRoot,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = FluentSuccess, contentColor = Color.White),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Aktifkan semua izin via Root (su)")
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onCopyAdbGrantScript,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Salin ADB Izin", maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onCopyAdbProotPush,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Salin PRoot", maxLines = 1)
                 }
             }
         }

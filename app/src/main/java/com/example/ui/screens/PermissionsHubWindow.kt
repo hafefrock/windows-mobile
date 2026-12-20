@@ -148,93 +148,17 @@ fun PermissionsHubWindow(
                     )
                 }
 
-                // Shizuku / Wireless ADB / Root Bridge
-                FluentSectionCard {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Terminal, contentDescription = null, tint = tokens.accent, modifier = Modifier.size(19.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = "Shizuku / Wireless ADB / Root",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = tokens.inkPrimary
-                            )
-                        }
-                        Text(
-                            text = buildString {
-                                append("WRITE_SECURE_SETTINGS: ${if (privilegeBridge.hasWriteSecureSettings) "Aktif" else "Belum"}")
-                                append(" • DUMP: ${if (privilegeBridge.hasDumpPermission) "Aktif" else "Belum"}")
-                                append(" • ADB: ${if (privilegeBridge.isAdbEnabled) "Aktif" else "Mati"}")
-                                append(" • Server elevated: ${if (privilegeBridge.isElevatedServerRunning) "Aktif" else "Mati"}")
-                            },
-                            style = TextStyle(fontFamily = JetBrainsMonoFontFamily, fontSize = 10.5.sp, color = tokens.inkSecondary)
-                        )
-                        if (privilegeBridge.isRootAvailable) {
-                            Button(
-                                onClick = onGrantAllViaRoot,
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = FluentSuccess, contentColor = Color.White),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Aktifkan Semua Izin via Root (su)")
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = onCopyAdbGrantScript,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Salin ADB Izin", maxLines = 1)
-                            }
-                            OutlinedButton(
-                                onClick = onCopyAdbProotPush,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Salin PRoot", maxLines = 1)
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = onOpenDeveloperSettings,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Wireless ADB", maxLines = 1)
-                            }
-                            if (privilegeBridge.isShizukuInstalled) {
-                                OutlinedButton(
-                                    onClick = onOpenShizuku,
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Buka Shizuku", maxLines = 1)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Phase 4: mode elevated bawaan aplikasi (pairing, server Shizuku tertanam, izin via ADB)
-                ElevatedModeCard()
+                // Phase 4: Mode Elevated (pairing, server Shizuku tertanam, izin via ADB) sekaligus
+                // jalur root dan salin perintah untuk komputer. Menggantikan kartu lama
+                // "Shizuku / Wireless ADB / Root" (tombol Buka Shizuku dan Wireless ADB dihapus karena
+                // Shizuku sudah tertanam; parameter onOpenShizuku dan onOpenDeveloperSettings dibiarkan
+                // agar pemanggil tidak berubah).
+                ElevatedModeCard(
+                    privilegeBridge = privilegeBridge,
+                    onGrantAllViaRoot = onGrantAllViaRoot,
+                    onCopyAdbGrantScript = onCopyAdbGrantScript,
+                    onCopyAdbProotPush = onCopyAdbProotPush
+                )
 
                 Spacer(Modifier.height(4.dp))
                 OutlinedButton(
