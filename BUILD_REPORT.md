@@ -1,9 +1,12 @@
 # Laporan build terakhir (otomatis)
-- commit: e7508848685917072968586463c8f7ca2115c852
-- status job sampai langkah ini: cancelled
+- commit: d8f26ead67747135363cdc4148888cefb641414b
+- status job sampai langkah ini: success
 
 ## libproot di dalam APK
-APK tidak terbentuk
+    17896  1981-01-01 01:01   lib/arm64-v8a/libproot-loader.so
+   340232  1981-01-01 01:01   lib/arm64-v8a/libproot.so
+     5688  1981-01-01 01:01   lib/armeabi-v7a/libproot-loader.so
+   285344  1981-01-01 01:01   lib/armeabi-v7a/libproot.so
 
 ## Alignment segmen LOAD arm64-v8a (kolom terakhir harus >= 0x4000)
 ### app/src/main/jniLibs/arm64-v8a/libproot-loader.so
