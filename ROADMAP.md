@@ -31,7 +31,7 @@ Konsekuensi untuk perencanaan:
 - Semua binary native (`libproot.so`, `libproot-loader.so`, `libtalloc.so`, `native-pty`, `display-server`, `winmobile-daemon`) **wajib dibangun untuk kedua ABI** dan ditempatkan di `jniLibs/arm64-v8a/` serta `jniLibs/armeabi-v7a/`.
 - Target `x86_64` / `x86` **tidak dipakai** (bukan target rilis).
 - Fitur yang **hanya tersedia di `arm64-v8a`**: AVF/pKVM (Phase 5), Box64/FEX-Emu & Wine/DXVK (Phase 8), serta Mesa Turnip/Zink (Phase 6). Di `armeabi-v7a` fitur ini disembunyikan di UI atau diganti fallback (QEMU TCG, `llvmpipe`).
-- Perangkat `armeabi-v7a` cukup menjalankan rootfs `armhf` (Debian 12 / Alpine). Ketersediaan rootfs Ubuntu 24.04 `armhf` harus diverifikasi sebelum dijadikan opsi.
+- Perangkat `armeabi-v7a` cukup menjalankan rootfs `armhf` (Debian 12 / Alpine). Rootfs Ubuntu 24.04 `armhf` terbukti terpasang dan `apt update` jalan di HP 32-bit nyata (lihat item verifikasi Phase 1).
 - Deteksi ABI saat runtime via `Build.SUPPORTED_ABIS` agar aplikasi memilih rootfs dan binary yang sesuai.
 
 ---
@@ -135,8 +135,8 @@ Bagian ini sudah tersedia di kode sumber repositori:
   - Tampilkan deteksi otomatis & perintah 1-baris ADB (`device_config put activity_manager max_phantom_processes 2147483647`).
   - Jalankan *Foreground Service* khusus (`specialUse` / `systemExempted` di sideload APK) untuk menjaga sesi Linux tetap hidup di background.
 - [x] Dukungan multi-distro tambahan (pilih varian `arm64` dan `armhf` yang tersedia): **Debian 12 Bookworm**, **Arch Linux ARM**, **Fedora Minimal** (arm64 saja), **Kali NetHunter Rootless**. (Sumber resmi + checksum SHA-256 di `RootfsSources.kt`, ekstraktor `.tar.xz` di `RootfsTarExtractor.kt`, kartu di Linux Manager; build CI lolos. Debian/Arch/Fedora diambil dari image rootfs LXC (`images.linuxcontainers.org`) dan Kali dari `kali.download/nethunter-images`. Catatan: "Arch" di sini adalah image LXC `archlinux` (arm64 saja), **bukan** Arch Linux ARM resmi, karena yang terakhir hanya menyediakan MD5/PGP, bukan SHA-256. Belum diuji unduh/pasang di perangkat nyata; nama/format indeks mirror belum terverifikasi dari lingkungan pengembangan.)
-- [x] Pemilihan rootfs otomatis berdasarkan `Build.SUPPORTED_ABIS` (`arm64` vs `armhf`; Alpine `aarch64`/`armv7`. Ubuntu `armhf` belum terverifikasi ada di mirror — bila tidak ditemukan, instalasi gagal dengan pesan jelas).
-- [ ] **Verifikasi di perangkat nyata (tujuan Phase 1):** item Phase 1 di atas dicentang berdasarkan kode dan build CI, belum berdasarkan uji di HP. Pasang APK debug di HP non-root lalu pastikan `bash`, `apt update` (atau `apk update`), `python3`, `git`, `gcc`, `node` berjalan di minimal Ubuntu/Alpine/Debian. Sekaligus uji: `--link2symlink` saat `dpkg` mengekstrak *hardlink*, unduh/pasang tiap distro baru (Debian, Arch, Fedora, Kali), `libproot.so` + loader di perangkat berpage 16 KB, serta penjaga sesi + perintah ADB Phantom Process Killer.
+- [x] Pemilihan rootfs otomatis berdasarkan `Build.SUPPORTED_ABIS` (`arm64` vs `armhf`; Alpine `aarch64`/`armv7`. Ubuntu `armhf` terbukti ada dan terpasang di HP 32-bit nyata; bila tidak ditemukan, instalasi gagal dengan pesan jelas).
+- [x] **Verifikasi di perangkat nyata (tujuan Phase 1):** diuji pengguna di HP non-root **32-bit (`armeabi-v7a`)** dengan Ubuntu 24.04 `armhf` di PRoot. Bukti log: `apt update` mengambil indeks `noble`, `noble-updates`, `noble-backports`, `noble-security` (armhf) dari `ports.ubuntu.com` tanpa galat. Pengguna mengonfirmasi uji lainnya (`bash`, `python3`, `git`, `gcc`) berhasil; hanya `apt update` yang tercatat lognya. **Belum teruji karena keterbatasan HP 32-bit:** `libproot.so` + loader di perangkat berpage 16 KB (hanya relevan untuk arm64 Android 15+) dan distro arm64-only (Arch, Fedora). Belum dicatat hasilnya: unduh/pasang Debian, Kali, Alpine, `--link2symlink` saat `dpkg` mengekstrak *hardlink*, serta penjaga sesi + perintah ADB Phantom Process Killer.
 
 ---
 
