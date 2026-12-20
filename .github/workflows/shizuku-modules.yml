@@ -29,4 +29,4 @@ jobs:
       - name: Build modul
         run: |
           chmod +x gradlew
-          ./gradlew :aidl:assembleDebug :shared:assembleDebug :api:assembleDebug :provider:assembleDebug :server-shared:assembleDebug :rish:assembleDebug :common:assembleDebug :starter:assembleDebug :server:assembleDebug --stacktrace
+          ./gradlew :aidl:assembleDebug :shared:assembleDebug :api:assembleDebug :provider:assembleDebug :server-shared:assembleDebug :rish:assembleDebug :common:assembleDebug :starter:assembleDebug :server:assembleDebug :shizuku-adb:assembleDebug --stacktrace
