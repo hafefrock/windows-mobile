@@ -81,7 +81,7 @@ lalu pairing ulang.
 - `PrivilegeBridge`: daftar perintah izin dipusatkan (`grantCommands`), dipakai skrip ADB, jalur root,
   dan mode elevated; status `isElevatedServerRunning` dari `Shizuku.pingBinder()`.
 
-## User service (perintah lewat server, tanpa Debugging nirkabel menyala)
+## User service (perintah lewat server)
 `Shizuku.newProcess` private di API ini, tetapi `Shizuku.bindUserService` publik, jadi perintah lewat server
 dijalankan dengan user service. Tanpa AIDL dan tanpa mengubah sumber upstream; semuanya di `:app`:
 - `com.example.data.ElevatedShellService`: kelas `Binder` biasa dengan dua transaksi, `exec(command, timeoutMs)`
@@ -98,8 +98,14 @@ dijalankan dengan user service. Tanpa AIDL dan tanpa mengubah sumber upstream; s
   Panggilan pertama memulai prosesnya sehingga butuh beberapa detik.
 - `ElevatedModeViewModel.runPrivileged`: memakai server bila aktif, dan bila gagal atau server mati jatuh ke ADB.
   Saat ini dipakai tombol "Matikan Phantom Process Killer"; `grantAllViaAdb` masih ADB murni.
-- Belum diuji di perangkat. Bila user service tidak tersambung, periksa logcat tag `ShizukuServiceStarter`
-  (proses user service) dan `ElevatedShizukuProvider`.
+- Teruji di perangkat: tombol "Matikan Phantom Process Killer" berhasil lewat server (log "Lewat server Shizuku
+  (user service)...", `max_phantom_processes=2147483647`, `settings_enable_monitor_phantom_procs=false`),
+  dengan Debugging nirkabel MASIH menyala.
+- Belum terbukti: berjalan saat Debugging nirkabel dimatikan. Pada satu percobaan dengan Debugging nirkabel
+  mati, aplikasi tidak menganggap server aktif dan langsung jatuh ke ADB (gagal karena port tidak ada). Dugaan:
+  server ikut berhenti saat adbd berhenti (server dimulai lewat sesi adb). Belum dipastikan.
+- Bila user service tidak tersambung, periksa logcat tag `ShizukuServiceStarter` (proses user service) dan
+  `ElevatedShizukuProvider`.
 
 ## Penggantian nama (agar tidak bentrok dengan Shizuku asli)
 Yang diganti: application id manager menjadi `com.aistudio.fluentdesktop.qvxkmr`, dan nama izin menjadi
@@ -129,8 +135,8 @@ Yang sengaja tidak diganti:
 - [x] Uji di perangkat (Android 11+): pairing berhasil, "Aktifkan izin (ADB)" berjalan tanpa galat, server
       menyala dan binder diterima aplikasi ("Server aktif"), termasuk mulai ulang server
 - [x] Workflow `shizuku-modules.yml` memanggil `:shizuku-adb:assembleDebug` langsung; pengait sementara dihapus
-- [ ] User service agar perintah bisa dijalankan lewat server tanpa Wireless Debugging
-      - Sudah dibuat (`ElevatedShellService`, `ElevatedShizukuProvider`, `ElevatedModeManager.runViaServer`), belum diuji di perangkat. Centang setelah tombol "Matikan Phantom Process Killer" terbukti jalan lewat server (log menampilkan "Lewat server Shizuku (user service)...").
+- [x] User service: perintah dijalankan lewat server (`ElevatedShellService`, `ElevatedShizukuProvider`, `ElevatedModeManager.runViaServer`); teruji di perangkat dengan Debugging nirkabel menyala
+- [ ] Server tetap hidup setelah Debugging nirkabel dimatikan (dugaan: tidak; perlu diselidiki, lihat bagian User service)
 - [ ] Hubungkan `PrivilegeBridge`/Linux Manager ke server (mis. mematikan Phantom Process Killer otomatis)
-      - Sebagian: kartu Mode Elevated punya tombol "Matikan Phantom Process Killer" (`ElevatedModeViewModel.disablePhantomKiller`, perintah dari `PhantomProcessGuard.shellCommandLine`) yang memakai server Shizuku bila aktif (user service), selain itu shell Debugging nirkabel, lalu membaca balik hasilnya di log. Belum otomatis; belum diuji di perangkat.
+      - Sebagian: kartu Mode Elevated punya tombol "Matikan Phantom Process Killer" (`ElevatedModeViewModel.disablePhantomKiller`, perintah dari `PhantomProcessGuard.shellCommandLine`) yang memakai server Shizuku bila aktif (user service), selain itu shell Debugging nirkabel, lalu membaca balik hasilnya di log. Teruji di perangkat lewat server. Belum otomatis; `grantAllViaAdb` masih ADB.
 - [ ] Pastikan perubahan izin dari ADB terlihat di Pusat Izin setelah "Periksa Ulang Status Izin"
