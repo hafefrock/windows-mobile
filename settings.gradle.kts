@@ -34,7 +34,8 @@ include(":app")
 // Phase 4 (mode elevated): modul Shizuku yang ditanam di shizuku-embedded/.
 // Nama proyek sengaja sama dengan upstream supaya project(":aidl") dst. di build.gradle
 // mereka tetap cocok tanpa diubah. Pengaturan bawaan (compileSdk, NDK, Java) ada di
-// shizuku-embedded/shizuku-defaults.gradle. Modul `manager` dan `shell` belum dipetakan.
+// shizuku-embedded/shizuku-defaults.gradle. Modul `manager` dan `shell` tidak dipetakan
+// (UI Shizuku tidak dipakai); kode ADB/pairing/starter-nya dibungkus modul :shizuku-adb.
 val shizukuApiModules = listOf("aidl", "shared", "api", "provider", "rish", "server-shared")
 val shizukuServerModules = listOf("server", "starter", "common")
 for (name in shizukuApiModules) {
@@ -45,3 +46,7 @@ for (name in shizukuServerModules) {
   include(":$name")
   project(":$name").projectDir = file("shizuku-embedded/Shizuku/$name")
 }
+
+// Modul milik Windows Mobile (bukan upstream): klien ADB, pairing Wireless Debugging, starter.
+include(":shizuku-adb")
+project(":shizuku-adb").projectDir = file("shizuku-embedded/adb-core")

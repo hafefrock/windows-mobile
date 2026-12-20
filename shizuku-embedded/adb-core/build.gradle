@@ -1,0 +1,68 @@
+// Milik Windows Mobile (bukan bagian upstream). Membungkus kode ADB, pairing Wireless Debugging,
+// dan starter dari shizuku-embedded/Shizuku/manager TANPA UI manager. File upstream tidak diubah:
+// file Kotlin disalin saat build ke build/generated, sumber native dirujuk dari CMakeLists.txt.
+plugins {
+    id 'com.android.library'
+}
+
+android {
+    namespace 'com.example.shizuku.adb'
+    buildFeatures {
+        buildConfig = false
+        prefab = true
+    }
+    defaultConfig {
+        ndk {
+            abiFilters 'armeabi-v7a', 'arm64-v8a'
+        }
+        externalNativeBuild {
+            cmake {
+                arguments '-DANDROID_STL=none'
+            }
+        }
+    }
+    externalNativeBuild {
+        cmake {
+            path 'src/main/cpp/CMakeLists.txt'
+            version = '3.22.1'
+        }
+    }
+}
+
+def upstreamJava = file('../Shizuku/manager/src/main/java')
+def generatedJava = layout.buildDirectory.dir('generated/shizuku-adb/java').get().asFile
+
+def syncUpstreamSources = tasks.register('syncShizukuAdbSources', Sync) {
+    from(upstreamJava) {
+        include 'moe/shizuku/manager/adb/AdbClient.kt'
+        include 'moe/shizuku/manager/adb/AdbException.kt'
+        include 'moe/shizuku/manager/adb/AdbKey.kt'
+        include 'moe/shizuku/manager/adb/AdbMdns.kt'
+        include 'moe/shizuku/manager/adb/AdbMessage.kt'
+        include 'moe/shizuku/manager/adb/AdbPairingClient.kt'
+        include 'moe/shizuku/manager/adb/AdbProtocol.kt'
+        include 'moe/shizuku/manager/ktx/Log.kt'
+    }
+    into generatedJava
+}
+
+android {
+    sourceSets {
+        main {
+            java.srcDir(generatedJava)
+        }
+    }
+}
+
+tasks.named('preBuild') { dependsOn(syncUpstreamSources) }
+
+dependencies {
+    implementation libs.androidx.core.ktx
+    implementation 'androidx.lifecycle:lifecycle-livedata-core:2.8.7'
+    implementation 'dev.rikka.rikkax.core:core-ktx:1.4.1'
+    implementation libs.bouncycastle.bcpkix
+    // Berisi com.android.org.conscrypt.Conscrypt (API tersembunyi) yang dipakai AdbPairingClient.
+    compileOnly libs.hidden.stub
+    implementation libs.boringssl
+    implementation libs.libcxx
+}
