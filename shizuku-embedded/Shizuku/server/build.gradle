@@ -1,6 +1,7 @@
 plugins {
     id 'com.android.library'
-    id 'org.jetbrains.kotlin.android'
+    // Windows Mobile: diubah. Plugin 'org.jetbrains.kotlin.android' dihapus karena AGP 9
+    // sudah membawa dukungan Kotlin bawaan.
     id 'dev.rikka.tools.refine'
 }
 

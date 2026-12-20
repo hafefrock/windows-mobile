@@ -1,0 +1,25 @@
+// Windows Mobile: ditambahkan. Pengganti pengaturan bawaan upstream:
+//  - Shizuku/build.gradle (blok subprojects: compileSdk, NDK, Java)
+//  - Shizuku-API/settings.gradle (plugin com.android.settings: compileSdk, minSdk, NDK)
+// Hanya berlaku untuk modul di bawah shizuku-embedded/; :app tidak tersentuh.
+// Ditulis dengan Groovy agar tidak bergantung pada tipe DSL AGP yang berubah antar versi.
+subprojects { sub ->
+    def shizukuDir = rootProject.file('shizuku-embedded').toPath()
+    if (!sub.projectDir.toPath().startsWith(shizukuDir)) {
+        return
+    }
+    sub.plugins.withId('com.android.base') {
+        sub.android {
+            compileSdk = 37
+            // NDK yang sama dengan CI dan :app (upstream memakai 29/30).
+            ndkVersion = '27.2.12479018'
+            defaultConfig {
+                minSdk = 24
+            }
+            compileOptions {
+                sourceCompatibility = JavaVersion.VERSION_21
+                targetCompatibility = JavaVersion.VERSION_21
+            }
+        }
+    }
+}
