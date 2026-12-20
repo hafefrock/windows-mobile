@@ -1,5 +1,5 @@
 # Laporan build terakhir (otomatis)
-- commit: d8f26ead67747135363cdc4148888cefb641414b
+- commit: 74caff126eb21a7a502f23365da74c9524e649ca
 - status job sampai langkah ini: success
 
 ## libproot di dalam APK
@@ -17,5 +17,10 @@
   LOAD           0x0194c4 0x000000000001d4c4 0x000000000001d4c4 0x0306bc 0x0306bc R E 0x4000
   LOAD           0x049b80 0x0000000000051b80 0x0000000000051b80 0x0016e0 0x002480 RW  0x4000
   LOAD           0x04b260 0x0000000000057260 0x0000000000057260 0x0076ac 0x00bdf8 RW  0x4000
+### app/src/main/jniLibs/arm64-v8a/libwinmobile_daemon.so
+  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x0e9b7c 0x0e9b7c R   0x4000
+  LOAD           0x0e9b80 0x00000000000edb80 0x00000000000edb80 0x1ae140 0x1ae140 R E 0x4000
+  LOAD           0x297cc0 0x000000000029fcc0 0x000000000029fcc0 0x00d688 0x00e340 RW  0x4000
+  LOAD           0x2a5348 0x00000000002b1348 0x00000000002b1348 0x000f48 0x001880 RW  0x4000
 
 ## Peringatan/galat dari log Gradle (30 baris terakhir)
