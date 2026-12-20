@@ -164,7 +164,8 @@ Bagian ini sudah tersedia di kode sumber repositori:
   - **Snapshot / Backup / Restore** rootfs sebagai `.tar.zst` (`snapshot.rs`; restore lewat direktori staging, arsip rusak tidak merusak rootfs yang ada).
   - **Process Tree Monitor** (`procs.rs`: PID, PPID, CPU%, RSS, `kill` dengan sinyal dan opsi seluruh pohon).
   - **Persistent Background Session** (`sessions.rs`: `setsid`, log ke berkas, metadata PID + `starttime`; proses tetap hidup bila daemon berhenti). Catatan: daemon adalah proses anak aplikasi, jadi bila Android mematikan proses aplikasi, sesi ikut terancam; `SessionKeepAliveService` tetap diperlukan.
-- [ ] Hubungkan ke UI dan alur yang ada (belum dikerjakan): tombol Snapshot/Pulihkan di Linux Manager, Task Manager memakai `ps`/`kill` daemon, daftar sesi latar belakang, dan `LinuxRootfsManager` memakai daemon untuk unduh/ekstrak.
+- [x] Hubungkan daemon ke UI: kartu **Snapshot & Backup RootFS** di Linux Manager (`SnapshotCard.kt`: Buat Snapshot, daftar snapshot, Pulihkan Terbaru dengan konfirmasi ketuk-dua-kali; snapshot disimpan di `filesDir/snapshots/<distro>/`). Build CI belum diperiksa saat dicentang; belum diuji di perangkat. Belum ada pilih snapshot tertentu atau hapus snapshot.
+- [ ] Hubungkan sisa fitur daemon ke UI: Task Manager memakai `ps`/`kill` daemon, daftar/kontrol sesi latar belakang, dan `LinuxRootfsManager` memakai daemon untuk unduh/ekstrak (menggantikan `downloadFile`/`extractTarXzIntoDistro` di Kotlin).
 
 ---
 
