@@ -31,7 +31,7 @@ Konsekuensi untuk perencanaan:
 - Semua binary native (`libproot.so`, `libproot-loader.so`, `libtalloc.so`, `native-pty`, `display-server`, `winmobile-daemon`) **wajib dibangun untuk kedua ABI** dan ditempatkan di `jniLibs/arm64-v8a/` serta `jniLibs/armeabi-v7a/`.
 - Target `x86_64` / `x86` **tidak dipakai** (bukan target rilis).
 - Fitur yang **hanya tersedia di `arm64-v8a`**: AVF/pKVM (Phase 5), Box64/FEX-Emu & Wine/DXVK (Phase 8), serta Mesa Turnip/Zink (Phase 6). Di `armeabi-v7a` fitur ini disembunyikan di UI atau diganti fallback (QEMU TCG, `llvmpipe`).
-- Perangkat `armeabi-v7a` cukup menjalankan rootfs `armhf` (Debian 12 / Alpine). Rootfs Ubuntu 24.04 `armhf` terbukti terpasang dan `apt update` jalan di HP 32-bit nyata (lihat item verifikasi Phase 1).
+- Perangkat `armeabi-v7a` cukup menjalankan rootfs `armhf` (Debian 12 / Alpine). Rootfs Ubuntu 24.04 `armhf` terbukti terpasang dan `apt update` jalan di HP 32-bit nyata (lihat Phase 9).
 - Deteksi ABI saat runtime via `Build.SUPPORTED_ABIS` agar aplikasi memilih rootfs dan binary yang sesuai.
 
 ---
@@ -92,7 +92,7 @@ Bagian ini sudah tersedia di kode sumber repositori:
 
 ---
 
-## 4. Peta Jalan Pengembangan (Phase 0 – Phase 8)
+## 4. Peta Jalan Pengembangan (Phase 0 – Phase 9)
 
 > **Aturan:** setiap pekerjaan yang sudah selesai **wajib dicentang** (`[x]`) di dokumen ini pada commit yang sama dengan pekerjaannya. Item yang belum selesai tetap `[ ]`.
 
@@ -136,7 +136,7 @@ Bagian ini sudah tersedia di kode sumber repositori:
   - Jalankan *Foreground Service* khusus (`specialUse` / `systemExempted` di sideload APK) untuk menjaga sesi Linux tetap hidup di background.
 - [x] Dukungan multi-distro tambahan (pilih varian `arm64` dan `armhf` yang tersedia): **Debian 12 Bookworm**, **Arch Linux ARM**, **Fedora Minimal** (arm64 saja), **Kali NetHunter Rootless**. (Sumber resmi + checksum SHA-256 di `RootfsSources.kt`, ekstraktor `.tar.xz` di `RootfsTarExtractor.kt`, kartu di Linux Manager; build CI lolos. Debian/Arch/Fedora diambil dari image rootfs LXC (`images.linuxcontainers.org`) dan Kali dari `kali.download/nethunter-images`. Catatan: "Arch" di sini adalah image LXC `archlinux` (arm64 saja), **bukan** Arch Linux ARM resmi, karena yang terakhir hanya menyediakan MD5/PGP, bukan SHA-256. Belum diuji unduh/pasang di perangkat nyata; nama/format indeks mirror belum terverifikasi dari lingkungan pengembangan.)
 - [x] Pemilihan rootfs otomatis berdasarkan `Build.SUPPORTED_ABIS` (`arm64` vs `armhf`; Alpine `aarch64`/`armv7`. Ubuntu `armhf` terbukti ada dan terpasang di HP 32-bit nyata; bila tidak ditemukan, instalasi gagal dengan pesan jelas).
-- [x] **Verifikasi di perangkat nyata (tujuan Phase 1):** diuji pengguna di HP non-root **32-bit (`armeabi-v7a`)** dengan Ubuntu 24.04 `armhf` di PRoot. Bukti log: `apt update` mengambil indeks `noble`, `noble-updates`, `noble-backports`, `noble-security` (armhf) dari `ports.ubuntu.com` tanpa galat. Pengguna mengonfirmasi uji lainnya (`bash`, `python3`, `git`, `gcc`) berhasil; hanya `apt update` yang tercatat lognya. **Belum teruji karena keterbatasan HP 32-bit:** `libproot.so` + loader di perangkat berpage 16 KB (hanya relevan untuk arm64 Android 15+) dan distro arm64-only (Arch, Fedora). Belum dicatat hasilnya: unduh/pasang Debian, Kali, Alpine, `--link2symlink` saat `dpkg` mengekstrak *hardlink*, serta penjaga sesi + perintah ADB Phantom Process Killer.
+- Catatan: centang `[x]` di Phase 0–8 berarti **kode selesai dan build CI lolos**, bukan sudah diuji di HP. Seluruh pengujian di perangkat nyata dikerjakan di **Phase 9 — Pengujian** (phase terakhir), setelah semua phase selesai.
 
 ---
 
@@ -228,6 +228,42 @@ Bagian ini sudah tersedia di kode sumber repositori:
 
 ---
 
+### Phase 9 — Pengujian di Perangkat Nyata (Dikerjakan Setelah Semua Phase Selesai)
+**Tujuan:** Semua pengujian di HP dikumpulkan di sini dan baru dikerjakan setelah Phase 0–8 selesai. Selama Phase 0–8, centang `[x]` hanya berarti kode selesai dan build CI lolos. Centang di Phase 9 hanya boleh diberikan berdasarkan hasil uji di HP (log atau konfirmasi pengguna).
+
+**Matriks perangkat:**
+- [x] HP non-root 32-bit `armeabi-v7a` (tersedia, dipakai pengguna).
+- [ ] HP non-root 64-bit `arm64-v8a`, Android 12–14 (belum ada hasil).
+- [ ] HP non-root 64-bit `arm64-v8a`, Android 15+ dengan page 16 KB (belum ada hasil).
+
+**Hasil uji yang sudah tercatat:**
+- [x] Ubuntu 24.04 `armhf` di PRoot pada HP 32-bit: `apt update` mengambil indeks `noble`, `noble-updates`, `noble-backports`, `noble-security` dari `ports.ubuntu.com` tanpa galat (bukti: log terminal pengguna, 2026-12-20).
+- [x] `bash`, `python3`, `git`, `gcc` berjalan di Ubuntu 24.04 `armhf` (dikonfirmasi pengguna; lognya belum dilampirkan).
+
+**Uji Phase 1 (PRoot & distro):**
+- [ ] `node` berjalan di Ubuntu.
+- [ ] Unduh dan pasang Alpine, Debian, dan Kali (termasuk verifikasi SHA-256 dan ekstraktor `.tar.xz`).
+- [ ] Unduh dan pasang Arch (image LXC) dan Fedora — hanya `arm64`, butuh HP 64-bit.
+- [ ] `--link2symlink`: `dpkg` mengekstrak paket berisi *hardlink* tanpa galat.
+- [ ] `libproot.so` + `libproot-loader.so` berjalan di perangkat berpage 16 KB (Android 15+, `arm64`).
+- [ ] Penjaga sesi (*Foreground Service*) menjaga sesi hidup di latar belakang, dan perintah ADB Phantom Process Killer berhasil dijalankan.
+
+**Uji Phase 2 (PTY & terminal):**
+- [ ] `libwinmobile_pty.so` ikut terpaket dan terbaca di perangkat (periksa juga di `BUILD_REPORT.md`).
+- [ ] `vim`, `htop`, dan warna TrueColor tampil benar di terminal.
+- [ ] Salin/Tempel, scrollback, dan tombol khusus (`Ctrl`, `Alt`, `Esc`, `Tab`, panah).
+- [ ] Keyboard fisik: `Ctrl+C`, `Ctrl+D`, `Ctrl+Z`, `Ctrl+Shift+C/V`.
+
+**Uji Phase 3–8 (dikerjakan setelah fiturnya selesai dibangun):**
+- [ ] Phase 3: `winmobile-daemon` dan snapshot/restore rootfs.
+- [ ] Phase 4: mode elevated (Shizuku, ADB, `su`/`chroot`).
+- [ ] Phase 5: AVF/pKVM dan QEMU (butuh perangkat 64-bit yang mendukung).
+- [ ] Phase 6: display server Linux GUI dan akselerasi GPU.
+- [ ] Phase 7: audio, kamera, USB, jaringan, dan integrasi desktop.
+- [ ] Phase 8: Box64/FEX-Emu dan aplikasi Windows lewat Wine.
+
+---
+
 ## 5. Cara Mengerjakan di GitHub (Rekomendasi Branch & Milestone)
 
 Disarankan membagi pengembangan menjadi GitHub **Milestones**:
@@ -239,6 +275,7 @@ Disarankan membagi pengembangan menjadi GitHub **Milestones**:
 5. `v2.0-gui-display` → Phase 6 + Phase 7 (X11/Wayland compositor + Turnip/Zink/VirGL + Audio AAudio + `.desktop` app integration + HDMI Desktop)
 6. `v2.5-avf-qemu` → Phase 5 (AVF/pKVM Debian/Ubuntu kernel asli + Docker + `systemd`)
 7. `v3.0-box64-wine` → Phase 8 (Box64/FEX-Emu + Wine/DXVK)
+8. `v3.1-pengujian` → Phase 9 (uji di perangkat nyata untuk semua phase)
 
 ### Konvensi Branch
 - `main` — rilis stabil yang selalu lolos build CI.
