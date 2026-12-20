@@ -1,5 +1,5 @@
 # Laporan build terakhir (otomatis)
-- commit: f8a5903df13b7d45c29d67fe2804e261b38226f2
+- commit: ffbc2879004034990aa75bc9a1831bcc182e7392
 - status job sampai langkah ini: success
 
 ## libproot di dalam APK
