@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.view.KeyEvent as AndroidKeyEvent
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,6 +46,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -52,6 +57,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
@@ -105,6 +111,10 @@ fun PtyTerminalWindow(
     var field by remember { mutableStateOf(TextFieldValue(SENTINEL, TextRange(SENTINEL.length))) }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val context = LocalContext.current
+    val clipboard = remember(context) {
+        context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    }
 
     val host = remember(sessionKey) {
         PtyTerminalHost(
@@ -138,6 +148,27 @@ fun PtyTerminalWindow(
         host.sendKey(code, keyMod())
         ctrl = false
         alt = false
+    }
+
+    // Salin seluruh isi terminal (riwayat + layar) ke clipboard Android.
+    fun copyAll() {
+        val text = host.withEmulator { it.screen.transcriptText }.orEmpty()
+        if (text.isBlank()) return
+        clipboard.setPrimaryClip(ClipData.newPlainText("terminal", text))
+        Toast.makeText(context, "Isi terminal disalin", Toast.LENGTH_SHORT).show()
+    }
+
+    // Tempel teks clipboard ke proses (bracketed-paste ditangani emulator bila diminta aplikasi).
+    fun pasteFromClipboard() {
+        val text = clipboard.primaryClip
+            ?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)
+            ?.coerceToText(context)
+            ?.toString()
+            .orEmpty()
+        if (text.isEmpty()) return
+        scrollOffset = 0
+        host.paste(text)
     }
 
     val termRadius = when {
@@ -325,6 +356,8 @@ fun PtyTerminalWindow(
                 KeyChip("PgDn") { sendKey(AndroidKeyEvent.KEYCODE_PAGE_DOWN) }
                 KeyChip("^C") { scrollOffset = 0; host.sendText("\u0003") }
                 KeyChip("^D") { scrollOffset = 0; host.sendText("\u0004") }
+                KeyChip("Salin") { copyAll() }
+                KeyChip("Tempel") { pasteFromClipboard() }
             }
 
             // Penangkap input IME / keyboard fisik (tak terlihat). Karakter sentinel dipertahankan
@@ -347,6 +380,10 @@ fun PtyTerminalWindow(
                     .focusRequester(focus)
                     .onPreviewKeyEvent { ev ->
                         if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        if (ev.isCtrlPressed && ev.isShiftPressed && (ev.key == Key.C || ev.key == Key.V)) {
+                            if (ev.key == Key.V) pasteFromClipboard() else copyAll()
+                            return@onPreviewKeyEvent true
+                        }
                         val native = ev.key.nativeKeyCode
                         var mod = keyMod()
                         if (ev.isCtrlPressed) mod = mod or KeyHandler.KEYMOD_CTRL
