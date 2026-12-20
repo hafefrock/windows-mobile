@@ -12,6 +12,13 @@ Shizuku-API  -> shizuku-embedded/Shizuku-API/
   https://github.com/RikkaApps/Shizuku-API
   Lisensi: MIT (salinan: Shizuku-API/LICENSE)
 
+Modul :shizuku-adb -> shizuku-embedded/adb-core/ (milik Windows Mobile)
+  Membungkus kode ADB, pairing Wireless Debugging, dan starter dari Shizuku/manager tanpa UI manager.
+  File Kotlin upstream (AdbClient, AdbException, AdbKey, AdbMdns, AdbMessage, AdbPairingClient,
+  AdbProtocol, ktx/Log) disalin saat build tanpa diubah; file asli di Shizuku/manager/ tidak disentuh.
+  Sumber native (libadb, libshizuku) dirujuk langsung dari Shizuku/manager/ lewat CMake.
+  Semuanya tetap berada di bawah Apache License 2.0 milik Shizuku (hak cipta RikkaApps dan kontributor).
+
 Perubahan oleh Windows Mobile (diberi tanda sesuai Apache-2.0 bagian 4b):
   - File ikon launcher Shizuku (ic_launcher*) dihapus karena dilarang upstream dipakai di aplikasi lain.
   - Nama paket, authority provider, dan nama izin akan diganti agar tidak bentrok dengan
