@@ -90,7 +90,12 @@ class PrivilegeBridge(private val context: Context) {
             "appops set $pkg WRITE_SETTINGS allow",
             "appops set $pkg REQUEST_INSTALL_PACKAGES allow",
             "appops set $pkg SYSTEM_ALERT_WINDOW allow",
-            "settings put secure enabled_accessibility_services $a11yComponent",
+            // Menambahkan layanan kita ke daftar yang sudah ada (tidak menimpa layanan aksesibilitas lain).
+            "cur=\$(settings get secure enabled_accessibility_services); " +
+                "case \":\$cur:\" in *\":$a11yComponent:\"*) ;; " +
+                "*) if [ -z \"\$cur\" ] || [ \"\$cur\" = null ]; " +
+                "then settings put secure enabled_accessibility_services $a11yComponent; " +
+                "else settings put secure enabled_accessibility_services \"\$cur:$a11yComponent\"; fi;; esac",
             "settings put secure accessibility_enabled 1"
         )
     }
@@ -115,7 +120,8 @@ class PrivilegeBridge(private val context: Context) {
     }
 
     fun buildAdbGrantScript(pkg: String): String {
-        return "adb shell \"" + grantCommands(pkg).joinToString("; ") + "\""
+        // Kutip tunggal: tanda $ di dalam perintah harus dibaca oleh shell HP, bukan oleh komputer.
+        return "adb shell '" + grantCommands(pkg).joinToString("; ") + "'"
     }
 
     suspend fun grantAllViaRoot(): Result<String> = withContext(Dispatchers.IO) {
