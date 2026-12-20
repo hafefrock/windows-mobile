@@ -1,0 +1,69 @@
+# Templat workflow: pindahkan ke .github/workflows/winmobile-daemon.yml (dan ubah path di bawah).
+name: Winmobile Daemon
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "winmobile-daemon/**"
+      - ".github/workflows/winmobile-daemon.yml"
+  pull_request:
+    paths:
+      - "winmobile-daemon/**"
+      - ".github/workflows/winmobile-daemon.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: winmobile-daemon-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NDK_VERSION: 27.2.12479018
+
+jobs:
+  test:
+    name: Tes Rust (host)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pasang Rust stable
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - name: cargo test
+        working-directory: winmobile-daemon
+        run: cargo test
+
+  android:
+    name: Build daemon (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pasang Rust stable
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - name: Pasang NDK
+        run: |
+          SDKM=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -path "*bin*" | head -n 1)
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "ndk;${NDK_VERSION}"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Build libwinmobile_daemon.so
+        run: |
+          chmod +x winmobile-daemon/build.sh
+          ./winmobile-daemon/build.sh "${{ matrix.abi }}"
+
+      - name: Unggah binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: winmobile-daemon-${{ matrix.abi }}
+          path: app/src/main/jniLibs/${{ matrix.abi }}/libwinmobile_daemon.so
+          if-no-files-found: error

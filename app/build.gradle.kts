@@ -153,6 +153,87 @@ val buildNativeProot = tasks.register("buildNativeProot") {
 }
 tasks.named("preBuild") { dependsOn(buildNativeProot) }
 
+// ---------------------------------------------------------------------------------------------
+// winmobile-daemon (Phase 3): bangun binary Rust ke src/main/jniLibs/<abi>/libwinmobile_daemon.so
+// lewat winmobile-daemon/build.sh (rustup + clang dari NDK; tanpa cargo-ndk).
+// - Hanya jalan di Linux, bila `cargo` ada, dan NDK ditemukan; selain itu dilewati.
+// - Dibangun ulang bila berkas sumber (src/**, Cargo.toml, Cargo.lock, build.sh) lebih baru
+//   dari .so hasil sebelumnya.
+// - Kegagalan hanya memberi peringatan agar build APK tidak ikut mati; tambahkan
+//   -PrequireDaemon=true untuk membuatnya gagal keras.
+// Semua nilai dibuat sebagai variabel LOKAL di dalam task agar kompatibel dengan Gradle
+// configuration cache.
+// ---------------------------------------------------------------------------------------------
+val buildWinmobileDaemon = tasks.register("buildWinmobileDaemon") {
+  group = "native"
+  description = "Bangun libwinmobile_daemon.so (Rust; arm64-v8a, armeabi-v7a) ke jniLibs."
+
+  val crateDir = rootProject.file("winmobile-daemon")
+  val script = File(crateDir, "build.sh")
+  val abis = listOf("arm64-v8a", "armeabi-v7a")
+  val jniDir = layout.projectDirectory.dir("src/main/jniLibs").asFile
+  val repoRoot = rootProject.projectDir
+  val required = providers.gradleProperty("requireDaemon").orNull == "true"
+  val ndkVersion = "27.2.12479018"
+  val isLinux = System.getProperty("os.name").contains("Linux", ignoreCase = true)
+
+  fun newestSource(): Long =
+    (crateDir.walkTopDown().onEnter { it.name != "target" }.filter { f ->
+      f.isFile && (f.extension == "rs" || f.name == "Cargo.toml" || f.name == "Cargo.lock" || f.name == "build.sh")
+    }.maxOfOrNull { it.lastModified() } ?: 0L)
+
+  onlyIf {
+    script.exists() && isLinux && run {
+      val newest = newestSource()
+      abis.any {
+        val so = File(jniDir, "$it/libwinmobile_daemon.so")
+        !so.exists() || so.lastModified() < newest
+      }
+    }
+  }
+
+  doLast {
+    val hasCargo = try {
+      ProcessBuilder("cargo", "--version").redirectErrorStream(true).start().also { it.inputStream.readBytes() }.waitFor() == 0
+    } catch (e: Exception) {
+      false
+    }
+    if (!hasCargo) {
+      val msg = "cargo tidak ditemukan; libwinmobile_daemon tidak dibangun."
+      if (required) throw GradleException(msg)
+      logger.warn("WARN: $msg")
+      return@doLast
+    }
+    val ndk = System.getenv("ANDROID_NDK_HOME")?.takeIf { File(it).isDirectory }
+      ?: listOfNotNull(System.getenv("ANDROID_HOME"), System.getenv("ANDROID_SDK_ROOT"))
+        .map { File(it, "ndk/$ndkVersion") }
+        .firstOrNull { it.isDirectory }
+        ?.path
+    if (ndk == null) {
+      val msg = "NDK $ndkVersion tidak ditemukan; libwinmobile_daemon tidak dibangun."
+      if (required) throw GradleException(msg)
+      logger.warn("WARN: $msg")
+      return@doLast
+    }
+    val newest = newestSource()
+    for (abi in abis) {
+      val so = File(jniDir, "$abi/libwinmobile_daemon.so")
+      if (so.exists() && so.lastModified() >= newest) continue
+      logger.lifecycle("Membangun winmobile-daemon untuk $abi ...")
+      val pb = ProcessBuilder("bash", script.path, abi)
+        .directory(repoRoot)
+        .inheritIO()
+      pb.environment()["ANDROID_NDK_HOME"] = ndk
+      val code = pb.start().waitFor()
+      if (code != 0) {
+        val msg = "winmobile-daemon/build.sh $abi gagal (exit $code)."
+        if (required) throw GradleException(msg) else logger.warn("WARN: $msg")
+      }
+    }
+  }
+}
+tasks.named("preBuild") { dependsOn(buildWinmobileDaemon) }
+
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
