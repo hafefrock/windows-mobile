@@ -113,7 +113,6 @@ Yang sengaja tidak diganti:
 - [x] Uji di perangkat (Android 11+): pairing berhasil, "Aktifkan izin (ADB)" berjalan tanpa galat, server
       menyala dan binder diterima aplikasi ("Server aktif"), termasuk mulai ulang server
 - [ ] Workflow `shizuku-modules.yml` memanggil `:shizuku-adb:assembleDebug` langsung, lalu hapus pengait sementara
-- [ ] `debug.keystore` tetap lewat GitHub Secrets (agar pemasangan menimpa tidak menghapus kunci pairing)
 - [ ] User service (AIDL) agar perintah bisa dijalankan lewat server tanpa Wireless Debugging
 - [ ] Hubungkan `PrivilegeBridge`/Linux Manager ke server (mis. mematikan Phantom Process Killer otomatis)
       - Sebagian: kartu Mode Elevated punya tombol "Matikan Phantom Process Killer (ADB)" (`ElevatedModeViewModel.disablePhantomKiller`, perintah dari `PhantomProcessGuard.shellCommandLine`), memakai shell Debugging nirkabel dan membaca balik hasilnya di log. Belum lewat server Shizuku (butuh user service) dan belum otomatis; belum diuji di perangkat.
