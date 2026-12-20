@@ -39,14 +39,14 @@ Konsekuensi untuk perencanaan:
 ## 2. Arsitektur Target Multi-Bahasa (Polyglot Engine)
 
 ```
-┌──────────────────────────────────────────────────────────────────────┐
+┌────────────────────────────────────────────────────────────────────────────────────┐
 │                     UI Layer — Kotlin + Jetpack Compose              │
 │   Windows Mobile Desktop (Portrait Mobile + Landscape Windows 11 Full)    │
 │   Window Manager · Taskbar · Start Menu · File Explorer · Task Mgr   │
-├──────────────────────────────────────────────────────────────────────┤
+├────────────────────────────────────────────────────────────────────────────────────┤
 │              Native Bridge Layer — JNI / Binder / Unix Socket        │
 │   PTY Engine · Process Supervisor · IPC Event Stream · Audio Bridge  │
-├───────────────┬──────────────────┬──────────────────┬────────────────┤
+├───────────────┬──────────────────┬──────────────────┬──────────────┤
 │   C / C++     │       Rust       │   Display Engine │  Emulation     │
 │  (NDK/CMake)  │  (cargo-ndk)     │  Wayland / X11   │  & GPU Layer   │
 │               │                  │                  │                │
@@ -55,11 +55,11 @@ Konsekuensi untuk perencanaan:
 │ • libtalloc   │ • Package index  │ • wlroots/Xlorie │ • VirGL server │
 │ • PTY/forkpty │ • Socket router  │ • Touch/Mouse/   │ • Box64 / FEX  │
 │ • AAudio sink │ • Snapshot/tar   │   Keyboard HID   │ • Wine/Hangover│
-├───────────────┴──────────────────┴──────────────────┴────────────────┤
+├───────────────┴──────────────────┴───────────────┴──────────────┤
 │  Runtime Backends: PRoot (Non-Root) | chroot/LXC (Root) | AVF/QEMU   │
-├──────────────────────────────────────────────────────────────────────┤
+├────────────────────────────────────────────────────────────────────────────────────┤
 │           Ubuntu 24.04 · Debian 12 · Alpine · Arch ARM64             │
-└──────────────────────────────────────────────────────────────────────┘
+└────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Pembagian Bahasa yang Direkomendasikan
@@ -103,10 +103,10 @@ Bagian ini sudah tersedia di kode sumber repositori:
 - [x] Laporan build otomatis: langkah CI menulis `BUILD_REPORT.md` ke repo (isi `libproot` di dalam APK, alignment segmen LOAD `arm64-v8a`, peringatan/galat Gradle) agar hasil build bisa diperiksa tanpa menempel log.
 - [ ] Tambahkan job build APK **release** (ditunda — belum mau rilis).
 - [x] Pasang **Android NDK r27+** dan **CMake 3.22+** di pipeline CI.
-- [ ] Pasang **`cargo-ndk`** + target Rust `aarch64-linux-android` & `armv7-linux-androideabi` di pipeline CI (menunggu crate `winmobile-daemon`).
+- [x] Target Rust `aarch64-linux-android` & `armv7-linux-androideabi` + build `winmobile-daemon` di pipeline CI lewat task Gradle `buildWinmobileDaemon` (dipanggil oleh `android-build.yml` yang sudah ada). Tidak memakai `cargo-ndk`: `winmobile-daemon/build.sh` memanggil clang NDK langsung sebagai linker. Workflow terpisah (`cargo test` + build per-ABI) tersedia sebagai templat `winmobile-daemon/winmobile-daemon.workflow.yml` dan perlu dipindah manual ke `.github/workflows/` (token push otomatis tidak punya izin `workflows`). Build Android di CI belum diperiksa saat dicentang.
 - [x] Batasi ABI di `app/build.gradle.kts`: `ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }` (atau `splits.abi`) sehingga hanya ARM yang dibangun.
 - [ ] Bangun APK per-ABI (`arm64-v8a`, `armeabi-v7a`, plus universal) di CI. (Saat ini CI baru menghasilkan satu APK debug yang memuat kedua ABI; belum ada pemisahan per-ABI.)
-- [x] Buat struktur modul baru (kerangka awal berisi README + stub; `native-proot/` sudah dihubungkan ke Gradle (task `buildNativeProot`) dan CI (`native-proot.yml`), `native-pty/` sudah diimplementasikan (Phase 2) dan dihubungkan ke Gradle lewat CMake, sedangkan `winmobile-daemon/` dan `display-server/` masih stub dan baru diimplementasikan di fase masing-masing):
+- [x] Buat struktur modul baru (kerangka awal berisi README + stub; `native-proot/` sudah dihubungkan ke Gradle (task `buildNativeProot`) dan CI (`native-proot.yml`), `native-pty/` sudah diimplementasikan (Phase 2) dan dihubungkan ke Gradle lewat CMake, `winmobile-daemon/` sudah diimplementasikan (Phase 3), sedangkan `display-server/` masih stub dan baru diimplementasikan di fasenya):
   - `native-pty/` (C/C++ NDK: PTY + terminal engine)
   - `native-proot/` (skrip build `libproot.so`, `libproot-loader.so`, `libtalloc.so` untuk `arm64-v8a` & `armeabi-v7a`)
   - `winmobile-daemon/` (crate Rust untuk IPC, download + SHA-256, ekstraksi rootfs, supervisor proses)
@@ -155,13 +155,16 @@ Bagian ini sudah tersedia di kode sumber repositori:
 ### Phase 3 — Rust Daemon (`winmobile-daemon`) & Snapshot RootFS
 **Tujuan:** Performa I/O, keandalan background, dan manajemen distro kelas produksi.
 
-- [ ] Buat service daemon lokal (Rust + `tokio` + Unix Domain Socket) yang berkomunikasi dengan Kotlin via JSON/Protobuf/gRPC-local.
-- [ ] Fitur daemon:
-  - **Resumable Download** + verifikasi checksum SHA-256.
-  - **Fast Extractor** (`.tar.gz`, `.tar.xz`, `.tar.zst`) yang mempertahankan *permission* & *symlink* Linux via metadata `.l2s` (kompatibel `--link2symlink`).
-  - **Snapshot / Backup / Restore** rootfs Ubuntu/Alpine.
-  - **Process Tree Monitor** real-time (PID, CPU%, RSS RAM, `kill -TERM/-KILL`).
-  - **Persistent Background Session** (ala `tmux`/daemon agar proses `npm run dev`, `python -m http.server`, `ssh` tetap hidup meski jendela terminal ditutup atau di-minimize).
+> Status centang Phase 3: kode selesai dan **tes Rust lulus di sandbox pengembangan** (`cargo test`: 36 tes unit + 2 tes integrasi lewat socket sungguhan). Build Android (cross-compile `ring`/`liblzma`/`zstd` lewat NDK) dan build Kotlin **belum diperiksa di CI** saat dicentang, dan belum ada UI yang memakainya (lihat item terakhir). Unduhan HTTPS hanya teruji sampai jabat tangan TLS (jaringan sandbox memakai CA proxy); jalur unduh/resume/SHA-256 teruji penuh lewat server HTTP lokal.
+
+- [x] Buat service daemon lokal (Rust + `tokio` + Unix Domain Socket, JSON per baris) yang berkomunikasi dengan Kotlin. (`server.rs`, protokol di `protocol.rs` dan `winmobile-daemon/README.md`; klien Kotlin `WinmobileDaemon.kt` + `DaemonProtocol.kt`; binary dikemas sebagai `libwinmobile_daemon.so` lewat task Gradle `buildWinmobileDaemon`. Socket berizin `0600`.)
+- [x] Fitur daemon:
+  - **Resumable Download** + verifikasi SHA-256 (`download.rs`: `.part` + header `Range`, 416 ditangani, server tanpa `Range` mulai ulang, checksum salah menghapus `.part`).
+  - **Fast Extractor** (`.tar`, `.tar.gz`, `.tar.xz`, `.tar.zst`; deteksi lewat magic bytes, streaming tanpa berkas sementara) yang mempertahankan *permission* & *symlink* (`extract.rs`). Hardlink diganti salinan berkas, bukan metadata `.l2s` (symlink asli sudah dipertahankan). Path `..` ditolak.
+  - **Snapshot / Backup / Restore** rootfs sebagai `.tar.zst` (`snapshot.rs`; restore lewat direktori staging, arsip rusak tidak merusak rootfs yang ada).
+  - **Process Tree Monitor** (`procs.rs`: PID, PPID, CPU%, RSS, `kill` dengan sinyal dan opsi seluruh pohon).
+  - **Persistent Background Session** (`sessions.rs`: `setsid`, log ke berkas, metadata PID + `starttime`; proses tetap hidup bila daemon berhenti). Catatan: daemon adalah proses anak aplikasi, jadi bila Android mematikan proses aplikasi, sesi ikut terancam; `SessionKeepAliveService` tetap diperlukan.
+- [ ] Hubungkan ke UI dan alur yang ada (belum dikerjakan): tombol Snapshot/Pulihkan di Linux Manager, Task Manager memakai `ps`/`kill` daemon, daftar sesi latar belakang, dan `LinuxRootfsManager` memakai daemon untuk unduh/ekstrak.
 
 ---
 
@@ -252,7 +255,7 @@ Bagian ini sudah tersedia di kode sumber repositori:
 - [ ] Tombol `F1–F12`, seleksi teks sentuh (Pilih/Salin), ketuk URL, multi-tab (tambah/tutup/pindah tab, sesi tetap hidup di tab latar), dan scroll wheel mouse.
 
 **Uji Phase 3–8 (dikerjakan setelah fiturnya selesai dibangun):**
-- [ ] Phase 3: `winmobile-daemon` dan snapshot/restore rootfs.
+- [ ] Phase 3: `winmobile-daemon` di perangkat nyata (jalan dari `nativeLibraryDir`, unduh HTTPS resume + SHA-256, ekstrak `.tar.xz` rootfs sungguhan, snapshot/restore Ubuntu/Alpine, `ps`/`kill`, sesi latar belakang bertahan saat jendela ditutup).
 - [ ] Phase 4: mode elevated (Shizuku, ADB, `su`/`chroot`).
 - [ ] Phase 5: AVF/pKVM dan QEMU (butuh perangkat 64-bit yang mendukung).
 - [ ] Phase 6: display server Linux GUI dan akselerasi GPU.
@@ -288,4 +291,3 @@ Disarankan membagi pengembangan menjadi GitHub **Milestones**:
 - **Windows Mobile** ditujukan untuk distribusi **sideload / GitHub Releases** (APK langsung), karena izin tingkat lanjut seperti `QUERY_ALL_PACKAGES`, `MANAGE_EXTERNAL_STORAGE`, `REQUEST_INSTALL_PACKAGES`, `WRITE_SETTINGS`, `SYSTEM_ALERT_WINDOW`, dan `AccessibilityService` dibatasi oleh kebijakan Google Play.
 - Selalu verifikasi checksum **SHA-256** setiap tarball rootfs dan binary native (`proot`, `qemu`, `box64`, `mesa`).
 - Jangan pernah membundel binary tanpa lisensi yang jelas atau tanpa menyertakan pemberitahuan lisensi open-source (`GPL`, `MIT`, `Apache-2.0`, `BSD`) di repositori GitHub.
-
