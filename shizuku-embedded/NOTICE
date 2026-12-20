@@ -21,8 +21,15 @@ Modul :shizuku-adb -> shizuku-embedded/adb-core/ (milik Windows Mobile)
 
 Perubahan oleh Windows Mobile (diberi tanda sesuai Apache-2.0 bagian 4b):
   - File ikon launcher Shizuku (ic_launcher*) dihapus karena dilarang upstream dipakai di aplikasi lain.
-  - Nama paket, authority provider, dan nama izin akan diganti agar tidak bentrok dengan
-    aplikasi Shizuku asli. File yang diubah diberi komentar "Windows Mobile: diubah".
+  - Application id manager dan nama izin diganti dengan milik Windows Mobile agar tidak bentrok dengan
+    aplikasi Shizuku asli (moe.shizuku.privileged.api -> com.aistudio.fluentdesktop.qvxkmr, dan
+    moe.shizuku.manager.permission.* -> com.aistudio.fluentdesktop.qvxkmr.permission.*). File yang
+    diubah diberi komentar "Windows Mobile: diubah":
+      Shizuku/server/src/main/java/rikka/shizuku/server/ServerConstants.java
+      Shizuku/server/src/main/java/rikka/shizuku/server/BinderSender.java
+      Shizuku/starter/src/main/java/moe/shizuku/starter/ServiceStarter.java
+      Shizuku-API/provider/src/main/java/rikka/shizuku/ShizukuProvider.java
+      Shizuku-API/provider/src/main/AndroidManifest.xml
   - Pengaturan build disesuaikan dengan Gradle/AGP milik repo ini.
 
 Ketentuan merek dari README upstream yang dipatuhi di sini:
