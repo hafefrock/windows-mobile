@@ -12,6 +12,9 @@ android {
   namespace = "com.example"
   compileSdk { version = release(37) { minorApiLevel = 0 } }
 
+  // NDK yang sama dengan CI (android-build.yml) dan native-proot/build.sh.
+  ndkVersion = "27.2.12479018"
+
   defaultConfig {
     applicationId = "com.aistudio.fluentdesktop.qvxkmr"
     minSdk = 24
@@ -23,6 +26,14 @@ android {
 
     // Target ABI: hanya ARM (armv7a = armeabi-v7a, armv8a = arm64-v8a).
     ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
+  }
+
+  // Phase 2: libwinmobile_pty.so (PTY asli via JNI) dibangun dari native-pty/ lewat CMake.
+  externalNativeBuild {
+    cmake {
+      path = file("../native-pty/CMakeLists.txt")
+      version = "3.22.1"
+    }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
