@@ -2,9 +2,11 @@ package com.example.ui
 
 import android.app.Application
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ElevatedModeManager
+import com.example.data.PhantomProcessGuard
 import com.example.data.PrivilegeBridge
 import com.example.service.ElevatedPairingService
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +31,7 @@ class ElevatedModeViewModel(application: Application) : AndroidViewModel(applica
 
     private val manager = ElevatedModeManager(application.applicationContext)
     private val privilege = PrivilegeBridge(application.applicationContext)
+    private val phantom = PhantomProcessGuard(application.applicationContext)
 
     private val _state = MutableStateFlow(
         ElevatedUiState(supported = manager.isSupported, serverRunning = manager.isServerRunning())
@@ -151,6 +154,30 @@ class ElevatedModeViewModel(application: Application) : AndroidViewModel(applica
         manager.runShell(port, privilege.verifyCommandLine()) { appendRaw(it) }
             .onFailure { log("Pemeriksaan lewat shell gagal: ${manager.describe(it)}") }
         log("Selesai. Tekan \"Periksa Ulang Status Izin\" di bagian bawah Pusat Izin.")
+    }
+
+    /**
+     * Mematikan Phantom Process Killer (Android 12+) lewat shell ADB milik aplikasi sendiri, lalu membaca
+     * balik nilainya. Berbeda dengan tombol di kartu Sesi Latar Belakang (hanya bisa mengubah opsi
+     * pengembang), jalur ini juga menaikkan `max_phantom_processes` di DeviceConfig. Memakai Debugging
+     * nirkabel, bukan server Shizuku (Shizuku.newProcess di API ini private; butuh user service).
+     */
+    fun disablePhantomKiller() = launchBusy {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            log("Android di bawah 12: Phantom Process Killer belum ada, tidak perlu diubah.")
+            return@launchBusy
+        }
+        val port = _state.value.connectPort.toIntOrNull()
+        log("Mematikan Phantom Process Killer lewat ADB...")
+        val run = manager.runShell(port, phantom.shellCommandLine()) { appendRaw(it) }
+        if (run.isFailure) {
+            log("Gagal: ${manager.describe(run.exceptionOrNull()!!)}")
+            return@launchBusy
+        }
+        log("Perintah dijalankan. Nilai sekarang menurut sistem:")
+        manager.runShell(port, phantom.shellVerifyCommandLine()) { appendRaw(it) }
+            .onFailure { log("Pemeriksaan gagal: ${manager.describe(it)}") }
+        log("Berhasil bila max_phantom_processes=2147483647 dan ${PhantomProcessGuard.MONITOR_KEY}=false.")
     }
 
     private fun selfCheck(): String {

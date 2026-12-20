@@ -88,10 +88,21 @@ class PhantomProcessGuard(private val context: Context) {
     }
 
     /** Perintah ADB satu baris untuk menaikkan batas proses fantom & mematikan pemantauan. */
-    fun adbCommand(): String =
-        "adb shell \"/system/bin/device_config set_sync_disabled_for_tests persistent; " +
+    fun adbCommand(): String = "adb shell \"" + shellCommandLine() + "\""
+
+    /**
+     * Perintah yang sama untuk dijalankan LANGSUNG di shell (UID shell), tanpa awalan `adb shell`.
+     * Dipakai Mode Elevated: aplikasi menyambung ke Debugging nirkabel miliknya sendiri, jadi tanpa PC.
+     */
+    fun shellCommandLine(): String =
+        "/system/bin/device_config set_sync_disabled_for_tests persistent; " +
             "/system/bin/device_config put activity_manager max_phantom_processes 2147483647; " +
-            "settings put global $MONITOR_KEY false\""
+            "settings put global $MONITOR_KEY false"
+
+    /** Membaca balik dua nilai yang diubah, untuk membuktikan perintahnya benar-benar berlaku. */
+    fun shellVerifyCommandLine(): String =
+        "echo max_phantom_processes=$(/system/bin/device_config get activity_manager max_phantom_processes); " +
+            "echo $MONITOR_KEY=$(settings get global $MONITOR_KEY)"
 
     /**
      * Mematikan pemantauan proses fantom lewat Settings.Global. Hanya berhasil bila
