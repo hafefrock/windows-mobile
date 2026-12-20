@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Terminal
@@ -70,6 +74,10 @@ fun ElevatedModeCard(viewModel: ElevatedModeViewModel = viewModel()) {
         } else {
             viewModel.startNotificationPairing()
         }
+    }
+    val onCopyLog: () -> Unit = {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("Log Mode Elevated", ui.log))
     }
 
     FluentSectionCard {
@@ -223,23 +231,38 @@ fun ElevatedModeCard(viewModel: ElevatedModeViewModel = viewModel()) {
                 }
 
                 if (ui.log.isNotEmpty()) {
-                    Text(
-                        text = ui.log,
-                        style = TextStyle(
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 10.sp,
-                            color = tokens.inkSecondary
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 140.dp)
-                            .verticalScroll(rememberScrollState())
-                    )
-                    OutlinedButton(
-                        onClick = viewModel::clearLog,
-                        shape = RoundedCornerShape(10.dp)
+                    SelectionContainer {
+                        Text(
+                            text = ui.log,
+                            style = TextStyle(
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 10.sp,
+                                color = tokens.inkSecondary
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 140.dp)
+                                .verticalScroll(rememberScrollState())
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Bersihkan log", maxLines = 1)
+                        Button(
+                            onClick = onCopyLog,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Salin log", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = viewModel::clearLog,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Bersihkan log", maxLines = 1)
+                        }
                     }
                 }
             }
