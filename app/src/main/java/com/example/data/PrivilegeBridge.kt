@@ -16,6 +16,7 @@ data class PrivilegeBridgeState(
     val packageName: String = "",
     val isShizukuInstalled: Boolean = false,
     val isDevOptionsEnabled: Boolean = false,
+    // true bila Debugging USB ATAU Debugging nirkabel menyala.
     val isAdbEnabled: Boolean = false,
     val hasWriteSecureSettings: Boolean = false,
     val hasDumpPermission: Boolean = false,
@@ -40,9 +41,14 @@ class PrivilegeBridge(private val context: Context) {
         val devEnabled = runCatching {
             Settings.Global.getInt(context.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
         }.getOrDefault(false)
-        val adbEnabled = runCatching {
+        val usbDebugging = runCatching {
             Settings.Global.getInt(context.contentResolver, Settings.Global.ADB_ENABLED, 0) == 1
         }.getOrDefault(false)
+        // Android 11+: kunci tersembunyi untuk Debugging nirkabel (tidak sama dengan Debugging USB).
+        val wirelessDebugging = runCatching {
+            Settings.Global.getInt(context.contentResolver, "adb_wifi_enabled", 0) == 1
+        }.getOrDefault(false)
+        val adbEnabled = usbDebugging || wirelessDebugging
         val shizukuInstalled = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 context.packageManager.getPackageInfo(shizukuPkg, PackageManager.PackageInfoFlags.of(0L))
@@ -91,6 +97,22 @@ class PrivilegeBridge(private val context: Context) {
 
     /** Perintah yang sama dalam satu baris, untuk dijalankan langsung di shell (tanpa awalan adb). */
     fun grantCommandLine(): String = grantCommands(context.packageName).joinToString("; ")
+
+    /**
+     * Perintah shell untuk MEMERIKSA hasil pemberian izin (bukan sekadar perintahnya terkirim):
+     * status izin menurut sistem (dumpsys package) dan mode appops tiap izin khusus.
+     */
+    fun verifyCommandLine(): String {
+        val pkg = context.packageName
+        return listOf(
+            "dumpsys package $pkg | grep -E 'WRITE_SECURE_SETTINGS|android.permission.DUMP|PACKAGE_USAGE_STATS' | head -n 6",
+            "appops get $pkg MANAGE_EXTERNAL_STORAGE",
+            "appops get $pkg WRITE_SETTINGS",
+            "appops get $pkg REQUEST_INSTALL_PACKAGES",
+            "appops get $pkg SYSTEM_ALERT_WINDOW",
+            "appops get $pkg GET_USAGE_STATS"
+        ).joinToString("; ")
+    }
 
     fun buildAdbGrantScript(pkg: String): String {
         return "adb shell \"" + grantCommands(pkg).joinToString("; ") + "\""

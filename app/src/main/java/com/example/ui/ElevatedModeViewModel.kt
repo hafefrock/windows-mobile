@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.app.Application
+import android.content.pm.PackageManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.ElevatedModeManager
@@ -133,11 +134,31 @@ class ElevatedModeViewModel(application: Application) : AndroidViewModel(applica
             .onFailure { log("Gagal menyalakan server: ${manager.describe(it)}") }
     }
 
+    /**
+     * Memberi seluruh izin lewat ADB, lalu MEMERIKSA hasilnya: log menampilkan status menurut aplikasi
+     * sendiri, menurut dumpsys package, dan mode appops tiap izin khusus. Perintah pm/appops diam bila
+     * berhasil, jadi tanpa pemeriksaan ini "selesai dijalankan" tidak membuktikan apa-apa.
+     */
     fun grantAllViaAdb() = launchBusy {
         val port = _state.value.connectPort.toIntOrNull()
-        manager.runShell(port, privilege.grantCommandLine()) { appendRaw(it) }
-            .onSuccess { log("Perintah izin selesai dijalankan. Tekan \"Periksa Ulang Status Izin\".") }
-            .onFailure { log("Gagal mengaktifkan izin: ${manager.describe(it)}") }
+        val grant = manager.runShell(port, privilege.grantCommandLine()) { appendRaw(it) }
+        if (grant.isFailure) {
+            log("Gagal mengaktifkan izin: ${manager.describe(grant.exceptionOrNull()!!)}")
+            return@launchBusy
+        }
+        log("Perintah izin dijalankan. Memeriksa hasilnya...")
+        appendRaw(selfCheck())
+        manager.runShell(port, privilege.verifyCommandLine()) { appendRaw(it) }
+            .onFailure { log("Pemeriksaan lewat shell gagal: ${manager.describe(it)}") }
+        log("Selesai. Tekan \"Periksa Ulang Status Izin\" di bagian bawah Pusat Izin.")
+    }
+
+    private fun selfCheck(): String {
+        val app = getApplication<Application>()
+        fun status(permission: String) =
+            if (app.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) "AKTIF" else "BELUM"
+        return "Cek aplikasi: WRITE_SECURE_SETTINGS=${status("android.permission.WRITE_SECURE_SETTINGS")}, " +
+            "DUMP=${status("android.permission.DUMP")}\n"
     }
 
     private fun launchBusy(block: suspend () -> Unit) {
