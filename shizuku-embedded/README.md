@@ -101,9 +101,11 @@ dijalankan dengan user service. Tanpa AIDL dan tanpa mengubah sumber upstream; s
 - Teruji di perangkat: tombol "Matikan Phantom Process Killer" berhasil lewat server (log "Lewat server Shizuku
   (user service)...", `max_phantom_processes=2147483647`, `settings_enable_monitor_phantom_procs=false`),
   dengan Debugging nirkabel MASIH menyala.
-- Belum terbukti: berjalan saat Debugging nirkabel dimatikan. Pada satu percobaan dengan Debugging nirkabel
-  mati, aplikasi tidak menganggap server aktif dan langsung jatuh ke ADB (gagal karena port tidak ada). Dugaan:
-  server ikut berhenti saat adbd berhenti (server dimulai lewat sesi adb). Belum dipastikan.
+- Teramati di perangkat: bila Debugging nirkabel dimatikan, server ikut berhenti. Kartu Mode Elevated berubah
+  menjadi "Server: Mati" dan perintah jatuh ke ADB (gagal karena port tidak ada). Dugaan penyebab (belum
+  dipastikan): `starter.cpp` hanya memindahkan cgroup server untuk UID 0 (`switch_cgroup`), sedangkan di sini
+  server berjalan sebagai UID 2000 (shell), jadi diduga ikut berhenti bersama adbd. Tanpa root ini batasan:
+  Debugging nirkabel harus tetap menyala selama Mode Elevated dipakai.
 - Bila user service tidak tersambung, periksa logcat tag `ShizukuServiceStarter` (proses user service) dan
   `ElevatedShizukuProvider`.
 
@@ -136,7 +138,7 @@ Yang sengaja tidak diganti:
       menyala dan binder diterima aplikasi ("Server aktif"), termasuk mulai ulang server
 - [x] Workflow `shizuku-modules.yml` memanggil `:shizuku-adb:assembleDebug` langsung; pengait sementara dihapus
 - [x] User service: perintah dijalankan lewat server (`ElevatedShellService`, `ElevatedShizukuProvider`, `ElevatedModeManager.runViaServer`); teruji di perangkat dengan Debugging nirkabel menyala
-- [ ] Server tetap hidup setelah Debugging nirkabel dimatikan (dugaan: tidak; perlu diselidiki, lihat bagian User service)
+- [x] Diamati: server tidak bertahan setelah Debugging nirkabel dimatikan (batasan tanpa root; Debugging nirkabel harus tetap menyala)
 - [ ] Hubungkan `PrivilegeBridge`/Linux Manager ke server (mis. mematikan Phantom Process Killer otomatis)
       - Sebagian: kartu Mode Elevated punya tombol "Matikan Phantom Process Killer" (`ElevatedModeViewModel.disablePhantomKiller`, perintah dari `PhantomProcessGuard.shellCommandLine`) yang memakai server Shizuku bila aktif (user service), selain itu shell Debugging nirkabel, lalu membaca balik hasilnya di log. Teruji di perangkat lewat server. Belum otomatis; `grantAllViaAdb` masih ADB.
 - [ ] Pastikan perubahan izin dari ADB terlihat di Pusat Izin setelah "Periksa Ulang Status Izin"
