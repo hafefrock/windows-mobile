@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.LocalSocket
 import android.net.LocalSocketAddress
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -40,8 +43,9 @@ data class DaemonSession(
  * `nativeLibraryDir` (sama seperti `libproot.so`). Komunikasi lewat Unix Domain Socket di
  * `filesDir/run/` (izin 0600, hanya UID aplikasi). Satu koneksi per perintah.
  *
- * Catatan: perintah panjang (unduh/ekstrak/snapshot) belum bisa dibatalkan di tengah jalan;
- * coroutine yang dibatalkan hanya berhenti menunggu hasil. Daemon adalah proses anak aplikasi,
+ * Pembatalan: membatalkan coroutine menutup koneksi, dan daemon menghentikan operasi panjang
+ * (unduh/ekstrak/snapshot) yang sedang berjalan; hasil sebagian (mis. berkas `.part` atau
+ * direktori ekstraksi) dibiarkan dan harus dibersihkan pemanggil. Daemon adalah proses anak aplikasi,
  * jadi bila Android mematikan proses aplikasi, daemon ikut berhenti (sesi latar belakang
  * memakai `setsid`, tetapi tetap bergantung pada SessionKeepAliveService agar proses
  * aplikasi tidak dimatikan).
@@ -69,7 +73,13 @@ class WinmobileDaemon(private val context: Context) {
         onProgress: (DaemonMessage.Progress) -> Unit = {}
     ): DaemonMessage.Result = withContext(Dispatchers.IO) {
         val id = nextId.getAndIncrement()
-        LocalSocket().use { socket ->
+        val socket = LocalSocket()
+        // Pembatalan coroutine menutup socket; daemon mendeteksi koneksi putus dan menghentikan
+        // operasi panjang (unduh/ekstrak/snapshot) yang sedang berjalan.
+        val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+            if (cause is CancellationException) runCatching { socket.close() }
+        }
+        try {
             socket.connect(LocalSocketAddress(socketFile.path, LocalSocketAddress.Namespace.FILESYSTEM))
             if (timeoutMs > 0) socket.soTimeout = timeoutMs
             val writer = socket.outputStream.bufferedWriter(Charsets.UTF_8)
@@ -87,6 +97,9 @@ class WinmobileDaemon(private val context: Context) {
                 }
             }
             result
+        } finally {
+            cancelHandle?.dispose()
+            runCatching { socket.close() }
         }
     }
 
