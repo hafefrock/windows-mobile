@@ -1,12 +1,18 @@
 package com.example.data
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.ServiceConnection
 import android.os.Build
+import android.os.IBinder
+import android.os.RemoteException
 import androidx.annotation.RequiresApi
 import androidx.lifecycle.Observer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.shizuku.manager.adb.AdbClient
@@ -28,6 +34,8 @@ import javax.net.ssl.SSLProtocolException
  *  2. Menyambung ke adb di 127.0.0.1 lewat port Debugging nirkabel, lalu menjalankan libshizuku.so
  *     sebagai shell (UID 2000). Server lalu mengirim binder ke ShizukuProvider aplikasi ini.
  * Perintah shell lain (mis. memberikan izin sistem) juga dijalankan lewat klien ADB yang sama.
+ * Setelah server hidup, perintah juga bisa dijalankan LEWAT SERVER (tanpa Debugging nirkabel menyala)
+ * dengan [runViaServer], memakai user service [ElevatedShellService].
  *
  * Butuh Android 11+ (Wireless Debugging). Belum diuji di perangkat.
  */
@@ -98,6 +106,67 @@ class ElevatedModeManager(context: Context) {
             }
         }
 
+    // ---------------------------------------------------------------------------------------------
+    // Perintah lewat server Shizuku (user service). Tidak butuh Debugging nirkabel menyala, hanya server aktif.
+    // ---------------------------------------------------------------------------------------------
+
+    private val shellArgs: Shizuku.UserServiceArgs by lazy {
+        Shizuku.UserServiceArgs(ComponentName(context.packageName, ElevatedShellService::class.java.name))
+            .processNameSuffix(SHELL_PROCESS_SUFFIX)
+            .tag(SHELL_TAG)
+            .version(SHELL_SERVICE_VERSION)
+            // Non-daemon: user service ikut berhenti bila proses aplikasi mati, jadi tidak ada proses yatim.
+            .daemon(false)
+    }
+
+    @Volatile
+    private var shellBinder: IBinder? = null
+    private val shellMutex = Mutex()
+
+    /** Binder user service yang masih hidup; dibuat (dan ditunggu) bila belum ada. */
+    private suspend fun obtainShell(timeoutMs: Long = 20_000L): IBinder {
+        shellBinder?.takeIf { it.pingBinder() }?.let { return it }
+        return shellMutex.withLock {
+            shellBinder?.takeIf { it.pingBinder() }?.let { return@withLock it }
+            val connected = CompletableDeferred<IBinder>()
+            val connection = object : ServiceConnection {
+                override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+                    if (service != null && service.pingBinder()) {
+                        shellBinder = service
+                        connected.complete(service)
+                    }
+                }
+
+                override fun onServiceDisconnected(name: ComponentName?) {
+                    shellBinder = null
+                }
+            }
+            withContext(Dispatchers.IO) { Shizuku.bindUserService(shellArgs, connection) }
+            val binder = withTimeoutOrNull(timeoutMs) { connected.await() }
+            if (binder == null) {
+                runCatching { Shizuku.unbindUserService(shellArgs, connection, false) }
+                error("User service tidak tersambung dalam ${timeoutMs / 1000} detik. Lihat logcat (ShizukuServiceStarter, ElevatedShizukuProvider).")
+            }
+            binder
+        }
+    }
+
+    /**
+     * Menjalankan satu perintah shell LEWAT SERVER Shizuku (UID shell) tanpa Debugging nirkabel menyala.
+     * Server harus sudah aktif ([isServerRunning]). Panggilan pertama memulai user service (beberapa detik).
+     */
+    suspend fun runViaServer(command: String, timeoutMs: Long = 30_000L): Result<ShellResult> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                check(isServerRunning()) { "Server elevated belum aktif." }
+                val binder = obtainShell()
+                ElevatedShellClient.exec(binder, command, timeoutMs)
+            }.onFailure {
+                // Binder mati (mis. server dimulai ulang): panggilan berikutnya membuat user service baru.
+                if (it is RemoteException) shellBinder = null
+            }
+        }
+
     /**
      * Menyalakan server Shizuku yang ditanam, lalu menunggu binder-nya sampai ke aplikasi ini.
      * Bila binder tidak datang, log sistem yang menyebut Shizuku/AndroidRuntime ikut ditampilkan
@@ -144,6 +213,12 @@ class ElevatedModeManager(context: Context) {
         const val LOCAL_HOST = "127.0.0.1"
         private const val KEY_NAME = "windows-mobile"
         private const val PREFS = "elevated_adb"
+
+        // User service: tag + versi membedakan layanan. Naikkan SHELL_SERVICE_VERSION bila kode
+        // ElevatedShellService berubah agar server membuat ulang prosesnya.
+        private const val SHELL_PROCESS_SUFFIX = "elevated_shell"
+        private const val SHELL_TAG = "elevated_shell"
+        private const val SHELL_SERVICE_VERSION = 1
 
         /**
          * AdbPairingClient memanggil Conscrypt.exportKeyingMaterial milik platform (hidden API). Tanpa

@@ -157,27 +157,46 @@ class ElevatedModeViewModel(application: Application) : AndroidViewModel(applica
     }
 
     /**
-     * Mematikan Phantom Process Killer (Android 12+) lewat shell ADB milik aplikasi sendiri, lalu membaca
-     * balik nilainya. Berbeda dengan tombol di kartu Sesi Latar Belakang (hanya bisa mengubah opsi
-     * pengembang), jalur ini juga menaikkan `max_phantom_processes` di DeviceConfig. Memakai Debugging
-     * nirkabel, bukan server Shizuku (Shizuku.newProcess di API ini private; butuh user service).
+     * Mematikan Phantom Process Killer (Android 12+), lalu membaca balik nilainya. Berbeda dengan tombol di
+     * kartu Sesi Latar Belakang (hanya bisa mengubah opsi pengembang), jalur ini juga menaikkan
+     * `max_phantom_processes` di DeviceConfig. Bila server Shizuku aktif, perintah dijalankan lewat server
+     * (user service, tanpa Debugging nirkabel); selain itu lewat shell Debugging nirkabel.
      */
     fun disablePhantomKiller() = launchBusy {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             log("Android di bawah 12: Phantom Process Killer belum ada, tidak perlu diubah.")
             return@launchBusy
         }
-        val port = _state.value.connectPort.toIntOrNull()
-        log("Mematikan Phantom Process Killer lewat ADB...")
-        val run = manager.runShell(port, phantom.shellCommandLine()) { appendRaw(it) }
+        log("Mematikan Phantom Process Killer...")
+        val run = runPrivileged(phantom.shellCommandLine())
         if (run.isFailure) {
             log("Gagal: ${manager.describe(run.exceptionOrNull()!!)}")
             return@launchBusy
         }
         log("Perintah dijalankan. Nilai sekarang menurut sistem:")
-        manager.runShell(port, phantom.shellVerifyCommandLine()) { appendRaw(it) }
+        runPrivileged(phantom.shellVerifyCommandLine())
             .onFailure { log("Pemeriksaan gagal: ${manager.describe(it)}") }
         log("Berhasil bila max_phantom_processes=2147483647 dan ${PhantomProcessGuard.MONITOR_KEY}=false.")
+    }
+
+    /**
+     * Menjalankan satu perintah shell dengan hak shell: lewat server Shizuku bila aktif (tanpa Debugging
+     * nirkabel), dan bila itu gagal atau server mati, lewat ADB. Keluaran ditulis ke log kartu.
+     */
+    private suspend fun runPrivileged(command: String): Result<Unit> {
+        if (manager.isServerRunning()) {
+            log("Lewat server Shizuku (user service)...")
+            val viaServer = manager.runViaServer(command)
+            val result = viaServer.getOrNull()
+            if (result != null) {
+                appendRaw(if (result.output.endsWith("\n") || result.output.isEmpty()) result.output else result.output + "\n")
+                if (result.exitCode != 0) log("(kode keluar ${result.exitCode})")
+                return Result.success(Unit)
+            }
+            log("Lewat server gagal: ${manager.describe(viaServer.exceptionOrNull()!!)}. Mencoba lewat ADB...")
+        }
+        val port = _state.value.connectPort.toIntOrNull()
+        return manager.runShell(port, command) { appendRaw(it) }
     }
 
     private fun selfCheck(): String {

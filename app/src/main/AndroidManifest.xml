@@ -145,9 +145,10 @@
 
         <!-- Phase 4: penerima binder dari server Shizuku. Server (UID shell) mencarinya lewat authority
              <applicationId>.shizuku. exported harus true, multiprocess harus false, dan izin
-             INTERACT_ACROSS_USERS_FULL hanya dimiliki shell/server, bukan aplikasi biasa. -->
+             INTERACT_ACROSS_USERS_FULL hanya dimiliki shell/server, bukan aplikasi biasa.
+             ElevatedShizukuProvider = ShizukuProvider + penanganan `sendUserService` (user service). -->
         <provider
-            android:name="rikka.shizuku.ShizukuProvider"
+            android:name=".data.ElevatedShizukuProvider"
             android:authorities="${applicationId}.shizuku"
             android:enabled="true"
             android:exported="true"
