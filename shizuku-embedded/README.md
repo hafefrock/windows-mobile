@@ -77,7 +77,7 @@ lalu pairing ulang.
   kolom balasan di notifikasi, supaya dialog Pengaturan tidak perlu ditinggalkan.
 - `com.example.ui.ElevatedModeViewModel` + `com.example.ui.screens.ElevatedModeCard`: satu kartu
   "Mode Elevated" di Pusat Izin (`PermissionsHubWindow`): status izin, pairing, nyalakan server, aktifkan
-  izin via ADB, log yang bisa disalin, plus "cara lain" (root, salin perintah untuk komputer).
+  izin (lewat server bila aktif, selain itu ADB), log yang bisa disalin, plus "cara lain" (root, salin perintah untuk komputer).
 - `PrivilegeBridge`: daftar perintah izin dipusatkan (`grantCommands`), dipakai skrip ADB, jalur root,
   dan mode elevated; status `isElevatedServerRunning` dari `Shizuku.pingBinder()`.
 
@@ -97,10 +97,12 @@ dijalankan dengan user service. Tanpa AIDL dan tanpa mengubah sumber upstream; s
   `SHELL_SERVICE_VERSION` dinaikkan bila kode service berubah), menunggu binder maksimal 20 detik, lalu `exec`.
   Panggilan pertama memulai prosesnya sehingga butuh beberapa detik.
 - `ElevatedModeViewModel.runPrivileged`: memakai server bila aktif, dan bila gagal atau server mati jatuh ke ADB.
-  Saat ini dipakai tombol "Matikan Phantom Process Killer"; `grantAllViaAdb` masih ADB murni.
+  Dipakai tombol "Matikan Phantom Process Killer" dan "Aktifkan izin" (`grantAll`: perintah dari
+  `PrivilegeBridge.grantCommandLine`, lalu pemeriksaan `verifyCommandLine`). Perintah dijalankan lewat `sh -c`,
+  sama seperti shell ADB, jadi daftar perintah izin yang sama berlaku di kedua jalur.
 - Teruji di perangkat: tombol "Matikan Phantom Process Killer" berhasil lewat server (log "Lewat server Shizuku
   (user service)...", `max_phantom_processes=2147483647`, `settings_enable_monitor_phantom_procs=false`),
-  dengan Debugging nirkabel MASIH menyala.
+  dengan Debugging nirkabel MASIH menyala. `grantAll` lewat server baru ditulis dan BELUM diuji di perangkat.
 - Teramati di perangkat: bila Debugging nirkabel dimatikan, server ikut berhenti. Kartu Mode Elevated berubah
   menjadi "Server: Mati" dan perintah jatuh ke ADB (gagal karena port tidak ada). Dugaan penyebab (belum
   dipastikan): `starter.cpp` hanya memindahkan cgroup server untuk UID 0 (`switch_cgroup`), sedangkan di sini
@@ -140,5 +142,7 @@ Yang sengaja tidak diganti:
 - [x] User service: perintah dijalankan lewat server (`ElevatedShellService`, `ElevatedShizukuProvider`, `ElevatedModeManager.runViaServer`); teruji di perangkat dengan Debugging nirkabel menyala
 - [x] Diamati: server tidak bertahan setelah Debugging nirkabel dimatikan (batasan tanpa root; Debugging nirkabel harus tetap menyala)
 - [ ] Hubungkan `PrivilegeBridge`/Linux Manager ke server (mis. mematikan Phantom Process Killer otomatis)
-      - Sebagian: kartu Mode Elevated punya tombol "Matikan Phantom Process Killer" (`ElevatedModeViewModel.disablePhantomKiller`, perintah dari `PhantomProcessGuard.shellCommandLine`) yang memakai server Shizuku bila aktif (user service), selain itu shell Debugging nirkabel, lalu membaca balik hasilnya di log. Teruji di perangkat lewat server. Belum otomatis; `grantAllViaAdb` masih ADB.
+      - Sebagian: kartu Mode Elevated punya tombol "Matikan Phantom Process Killer" (`ElevatedModeViewModel.disablePhantomKiller`, perintah dari `PhantomProcessGuard.shellCommandLine`) yang memakai server Shizuku bila aktif (user service), selain itu shell Debugging nirkabel, lalu membaca balik hasilnya di log. Teruji di perangkat lewat server.
+      - Sebagian: tombol "Aktifkan izin" (`ElevatedModeViewModel.grantAll`) kini juga lewat server bila aktif, selain itu ADB, lalu memeriksa hasilnya. Belum diuji di perangkat.
+      - Belum otomatis: keduanya masih dipicu tombol, belum jalan sendiri saat server menyala.
 - [ ] Pastikan perubahan izin dari ADB terlihat di Pusat Izin setelah "Periksa Ulang Status Izin"
