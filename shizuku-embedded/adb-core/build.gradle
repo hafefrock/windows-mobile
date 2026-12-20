@@ -46,15 +46,23 @@ def syncUpstreamSources = tasks.register('syncShizukuAdbSources', Sync) {
     into generatedJava
 }
 
+// Windows Mobile: diubah. Dengan Kotlin bawaan AGP 9, folder yang ditambahkan lewat java.srcDir
+// TIDAK dikompilasi sebagai Kotlin (build tetap "hijau" tetapi kelasnya tidak ada). Satu-satunya
+// cara yang didukung adalah mendaftarkan folder ke himpunan kotlin milik sourceSets.
 android {
     sourceSets {
         main {
-            java.srcDir(generatedJava)
+            kotlin.directories.add(generatedJava.absolutePath)
         }
     }
 }
 
 tasks.named('preBuild') { dependsOn(syncUpstreamSources) }
+
+// Semua tugas kompilasi harus menunggu Sync, karena folder hasilnya menjadi masukan kompilasi.
+tasks.matching { it.name.startsWith('compile') }.configureEach {
+    dependsOn(syncUpstreamSources)
+}
 
 dependencies {
     implementation libs.androidx.core.ktx
@@ -63,6 +71,8 @@ dependencies {
     // dikompilasi dari :app.
     api 'androidx.lifecycle:lifecycle-livedata-core:2.8.7'
     implementation 'dev.rikka.rikkax.core:core-ktx:1.4.1'
+    // POM core-ktx menandai core sebagai opsional; BuildUtils (dipakai AdbClient) ada di core.
+    implementation 'dev.rikka.rikkax.core:core:1.4.1'
     implementation libs.bouncycastle.bcpkix
     // Berisi com.android.org.conscrypt.Conscrypt (API tersembunyi) yang dipakai AdbPairingClient.
     compileOnly libs.hidden.stub
