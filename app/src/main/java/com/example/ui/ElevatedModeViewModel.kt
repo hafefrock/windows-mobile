@@ -42,6 +42,7 @@ class ElevatedModeViewModel(application: Application) : AndroidViewModel(applica
         _state.update { it.copy(serverRunning = true) }
     }
     private val deadListener = Shizuku.OnBinderDeadListener {
+        log("Server elevated berhenti (binder putus). Bila Debugging nirkabel baru dimatikan, itu penyebab yang paling mungkin. Nyalakan lagi lalu tekan \"Nyalakan server\".")
         _state.update { it.copy(serverRunning = false) }
     }
 
@@ -194,6 +195,8 @@ class ElevatedModeViewModel(application: Application) : AndroidViewModel(applica
                 return Result.success(Unit)
             }
             log("Lewat server gagal: ${manager.describe(viaServer.exceptionOrNull()!!)}. Mencoba lewat ADB...")
+        } else {
+            log("Server elevated tidak aktif. Mencoba lewat ADB (butuh Debugging nirkabel menyala)...")
         }
         val port = _state.value.connectPort.toIntOrNull()
         return manager.runShell(port, command) { appendRaw(it) }
