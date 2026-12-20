@@ -19,6 +19,11 @@ dependencyResolutionManagement {
   repositories {
     google()
     mavenCentral()
+    // Phase 2: engine emulator terminal Termux (Apache-2.0) hanya tersedia lewat JitPack.
+    maven {
+      url = uri("https://jitpack.io")
+      content { includeGroup("com.github.termux.termux-app") }
+    }
   }
 }
 
