@@ -155,7 +155,7 @@ Bagian ini sudah tersedia di kode sumber repositori:
 ### Phase 3 — Rust Daemon (`winmobile-daemon`) & Snapshot RootFS
 **Tujuan:** Performa I/O, keandalan background, dan manajemen distro kelas produksi.
 
-> Status centang Phase 3: kode selesai dan **tes Rust lulus di sandbox pengembangan** (`cargo test`: 36 tes unit + 2 tes integrasi lewat socket sungguhan). Build Android (cross-compile `ring`/`liblzma`/`zstd` lewat NDK) dan build Kotlin **belum diperiksa di CI** saat dicentang, dan belum ada UI yang memakainya (lihat item terakhir). Unduhan HTTPS hanya teruji sampai jabat tangan TLS (jaringan sandbox memakai CA proxy); jalur unduh/resume/SHA-256 teruji penuh lewat server HTTP lokal.
+> Status centang Phase 3: kode selesai dan **tes Rust lulus di sandbox pengembangan** (`cargo test`: 36 tes unit + 2 tes integrasi lewat socket sungguhan). Build Android (cross-compile `ring`/`liblzma`/`zstd` lewat NDK) dan build Kotlin **belum diperiksa di CI** saat dicentang. UI yang memakai daemon: kartu Snapshot di Linux Manager, tab Proses dan Sesi di Manajer Tugas, serta unduh/ekstrak rootfs (lihat tiga item terakhir). Unduhan HTTPS hanya teruji sampai jabat tangan TLS (jaringan sandbox memakai CA proxy); jalur unduh/resume/SHA-256 teruji penuh lewat server HTTP lokal.
 
 - [x] Buat service daemon lokal (Rust + `tokio` + Unix Domain Socket, JSON per baris) yang berkomunikasi dengan Kotlin. (`server.rs`, protokol di `protocol.rs` dan `winmobile-daemon/README.md`; klien Kotlin `WinmobileDaemon.kt` + `DaemonProtocol.kt`; binary dikemas sebagai `libwinmobile_daemon.so` lewat task Gradle `buildWinmobileDaemon`. Socket berizin `0600`.)
 - [x] Fitur daemon:
@@ -165,7 +165,8 @@ Bagian ini sudah tersedia di kode sumber repositori:
   - **Process Tree Monitor** (`procs.rs`: PID, PPID, CPU%, RSS, `kill` dengan sinyal dan opsi seluruh pohon).
   - **Persistent Background Session** (`sessions.rs`: `setsid`, log ke berkas, metadata PID + `starttime`; proses tetap hidup bila daemon berhenti). Catatan: daemon adalah proses anak aplikasi, jadi bila Android mematikan proses aplikasi, sesi ikut terancam; `SessionKeepAliveService` tetap diperlukan.
 - [x] Hubungkan daemon ke UI: kartu **Snapshot & Backup RootFS** di Linux Manager (`SnapshotCard.kt`: Buat Snapshot, daftar snapshot, Pulihkan Terbaru dengan konfirmasi ketuk-dua-kali; snapshot disimpan di `filesDir/snapshots/<distro>/`). Build CI belum diperiksa saat dicentang; belum diuji di perangkat. Belum ada pilih snapshot tertentu atau hapus snapshot.
-- [ ] Hubungkan sisa fitur daemon ke UI: Task Manager memakai `ps`/`kill` daemon, daftar/kontrol sesi latar belakang, dan `LinuxRootfsManager` memakai daemon untuk unduh/ekstrak (menggantikan `downloadFile`/`extractTarXzIntoDistro` di Kotlin).
+- [x] Hubungkan Task Manager dan sesi latar belakang ke UI: tab **Proses** (`ps`/`kill` daemon: PID, PPID, CPU%, RSS, Hentikan/Paksa dengan opsi proses anak) dan tab **Sesi** (mulai sesi lewat `sh -c`, daftar + status, baca log, hentikan/paksa) di Manajer Tugas, dari `DaemonPanels.kt` (`TaskManagerWindow`, `PrimaryScrollableTabRow`). Mutex start dan handle proses daemon kini dipakai bersama semua instance `WinmobileDaemon` (companion object, `WinmobileDaemon.shared`) agar dua komponen tidak menjalankan dua daemon. Build CI belum diperiksa saat dicentang; belum diuji di perangkat. Batasan: daemon hanya melihat proses milik UID aplikasi.
+- [x] `LinuxRootfsManager` memakai daemon untuk unduh/ekstrak rootfs: `downloadAndInstall` mengambil checksum SHA-256 resmi lebih dulu lalu `daemon.download` (resumable, verifikasi SHA-256 di daemon; nama berkas cache memuat awalan checksum agar `.part` dari build mirror lain tidak dilanjutkan), dan `extractArchive` memakai `daemon.extract` ke direktori sementara lalu dipindah ke rootfs (pembatalan/kegagalan tidak meninggalkan rootfs setengah jadi); berlaku juga untuk impor arsip lokal. Bila `libwinmobile_daemon.so` tidak ada di APK atau daemon gagal dijalankan, jalur Kotlin lama (`downloadFile`, `extractTarXzIntoDistro`, `tar`) dipakai seperti sebelumnya (jalur lama tidak dihapus). Build CI belum diperiksa saat dicentang; belum diuji di perangkat. Batasan: kegagalan unduh lewat daemon (mis. TLS) tidak otomatis jatuh ke jalur Kotlin; hanya "daemon tidak ada/tidak jalan" yang memicu jalur lama.
 
 ---
 
@@ -256,7 +257,7 @@ Bagian ini sudah tersedia di kode sumber repositori:
 - [ ] Tombol `F1–F12`, seleksi teks sentuh (Pilih/Salin), ketuk URL, multi-tab (tambah/tutup/pindah tab, sesi tetap hidup di tab latar), dan scroll wheel mouse.
 
 **Uji Phase 3–8 (dikerjakan setelah fiturnya selesai dibangun):**
-- [ ] Phase 3: `winmobile-daemon` di perangkat nyata (jalan dari `nativeLibraryDir`, unduh HTTPS resume + SHA-256, ekstrak `.tar.xz` rootfs sungguhan, snapshot/restore Ubuntu/Alpine, `ps`/`kill`, sesi latar belakang bertahan saat jendela ditutup).
+- [ ] Phase 3: `winmobile-daemon` di perangkat nyata (jalan dari `nativeLibraryDir`, unduh HTTPS resume + SHA-256, ekstrak `.tar.xz` rootfs sungguhan, pasang distro lewat daemon (dan jalur cadangan Kotlin bila daemon tidak ada), snapshot/restore Ubuntu/Alpine, tab Proses/Sesi di Manajer Tugas (`ps`/`kill`), sesi latar belakang bertahan saat jendela ditutup).
 - [ ] Phase 4: mode elevated (Shizuku, ADB, `su`/`chroot`).
 - [ ] Phase 5: AVF/pKVM dan QEMU (butuh perangkat 64-bit yang mendukung).
 - [ ] Phase 6: display server Linux GUI dan akselerasi GPU.
