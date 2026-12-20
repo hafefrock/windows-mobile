@@ -60,6 +60,7 @@ import com.example.data.ActiveFlyout
 import com.example.data.ActiveWindow
 import com.example.data.AppsLoadState
 import com.example.data.LinuxDistro
+import com.example.data.PtyNative
 import com.example.data.ThemePreference
 import com.example.data.WallpaperOption
 import com.example.ui.LauncherViewModel
@@ -73,6 +74,7 @@ import com.example.ui.screens.LinuxRootfsWindow
 import com.example.ui.screens.PermissionsHubWindow
 import com.example.ui.screens.PersonalizationWindow
 import com.example.ui.screens.PowerMenuFlyout
+import com.example.ui.screens.PtyTerminalWindow
 import com.example.ui.screens.QuickSettingsFlyout
 import com.example.ui.screens.StartMenuFlyout
 import com.example.ui.screens.TaskManagerWindow
@@ -180,6 +182,10 @@ private fun FluentLauncherRoot(
     ) {
         viewModel.toggleKeepAlive()
     }
+
+    // Terminal: default memakai jendela PTY (Android sh). "Klasik" = mode satu-perintah lama,
+    // dibutuhkan untuk distro PRoot sampai PTY untuk distro tersedia. Direset saat jendela ditutup.
+    var terminalClassic by remember { mutableStateOf(false) }
 
     val triggerDefaultLauncherFlow: () -> Unit = {
         val intent = viewModel.buildDefaultLauncherIntent()
@@ -368,24 +374,42 @@ private fun FluentLauncherRoot(
                     onOpenSystemSettings = { viewModel.systemHelper.openSystemSettings() },
                     onSetDefaultLauncher = triggerDefaultLauncherFlow
                 )
-                ActiveWindow.TERMINAL -> TerminalWindow(
-                    entries = state.terminalEntries,
-                    activeDistro = state.activeTerminalDistro,
-                    cwd = state.terminalCwd,
-                    userLabel = if (state.activeTerminalDistro == LinuxDistro.ANDROID_SH) {
-                        state.kernelSnapshot.userName
-                    } else "root",
-                    kernelRelease = state.kernelSnapshot.kernelRelease.ifEmpty { state.systemStatus.deviceDetails.kernelVersion },
-                    ubuntuInstalled = state.rootfsEnv.ubuntuStatus.installed,
-                    alpineInstalled = state.rootfsEnv.alpineStatus.installed,
-                    isRunning = state.terminalRunning,
-                    onSelectDistro = { viewModel.selectTerminalDistro(it) },
-                    onOpenLinuxManager = { viewModel.openWindow(ActiveWindow.LINUX_MANAGER) },
-                    onRunCommand = { viewModel.runTerminalCommand(it) },
-                    onStopCommand = { viewModel.stopTerminalCommand() },
-                    onClear = { viewModel.clearTerminal() },
-                    onClose = { viewModel.closeWindow(windowType) }
-                )
+                ActiveWindow.TERMINAL -> if (
+                    !terminalClassic &&
+                    PtyNative.isAvailable &&
+                    state.activeTerminalDistro == LinuxDistro.ANDROID_SH
+                ) {
+                    PtyTerminalWindow(
+                        homeDir = viewModel.kernelBridge.defaultHomeDir,
+                        onOpenClassic = { terminalClassic = true },
+                        onClose = { viewModel.closeWindow(windowType) }
+                    )
+                } else {
+                    TerminalWindow(
+                        entries = state.terminalEntries,
+                        activeDistro = state.activeTerminalDistro,
+                        cwd = state.terminalCwd,
+                        userLabel = if (state.activeTerminalDistro == LinuxDistro.ANDROID_SH) {
+                            state.kernelSnapshot.userName
+                        } else "root",
+                        kernelRelease = state.kernelSnapshot.kernelRelease.ifEmpty { state.systemStatus.deviceDetails.kernelVersion },
+                        ubuntuInstalled = state.rootfsEnv.ubuntuStatus.installed,
+                        alpineInstalled = state.rootfsEnv.alpineStatus.installed,
+                        isRunning = state.terminalRunning,
+                        onSelectDistro = {
+                            terminalClassic = true
+                            viewModel.selectTerminalDistro(it)
+                        },
+                        onOpenLinuxManager = { viewModel.openWindow(ActiveWindow.LINUX_MANAGER) },
+                        onRunCommand = { viewModel.runTerminalCommand(it) },
+                        onStopCommand = { viewModel.stopTerminalCommand() },
+                        onClear = { viewModel.clearTerminal() },
+                        onClose = {
+                            terminalClassic = false
+                            viewModel.closeWindow(windowType)
+                        }
+                    )
+                }
                 ActiveWindow.LINUX_MANAGER -> LinuxRootfsWindow(
                     env = state.rootfsEnv,
                     onRefresh = { viewModel.refreshRootfsEnvironment() },
@@ -397,7 +421,10 @@ private fun FluentLauncherRoot(
                     onRemoveDistro = { viewModel.removeDistro(it) },
                     onImportProot = { prootBinaryPicker.launch(arrayOf("*/*")) },
                     onCancelOperation = { viewModel.cancelRootfsOperation() },
-                    onOpenTerminalDistro = { viewModel.openTerminalWithDistro(it) },
+                    onOpenTerminalDistro = {
+                        terminalClassic = true
+                        viewModel.openTerminalWithDistro(it)
+                    },
                     onExploreRootfs = { viewModel.exploreRootfsAt(it) },
                     onLaunchAvfTerminal = { viewModel.launchAvfTerminal() },
                     onToggleKeepAlive = {
