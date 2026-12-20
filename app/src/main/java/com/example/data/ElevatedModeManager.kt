@@ -98,14 +98,18 @@ class ElevatedModeManager(context: Context) {
             }
         }
 
-    /** Menyalakan server Shizuku yang ditanam, lalu menunggu binder-nya sampai ke aplikasi ini. */
+    /**
+     * Menyalakan server Shizuku yang ditanam, lalu menunggu binder-nya sampai ke aplikasi ini.
+     * Bila binder tidak datang, log sistem yang menyebut Shizuku/AndroidRuntime ikut ditampilkan
+     * (server berjalan di proses terpisah, galatnya hanya ada di logcat).
+     */
     suspend fun startServer(connectPort: Int?, onLog: (String) -> Unit): Result<Unit> {
         val info = context.applicationInfo
         val command = "${info.nativeLibraryDir}/libshizuku.so --apk=${info.sourceDir}"
         val shell = runShell(connectPort, command, onLog)
         if (shell.isFailure) return shell
         return withContext(Dispatchers.IO) {
-            runCatching {
+            val result = runCatching {
                 var up = false
                 for (i in 0 until 24) {
                     if (isServerRunning()) {
@@ -116,6 +120,15 @@ class ElevatedModeManager(context: Context) {
                 }
                 check(up) { "Starter selesai tetapi binder belum diterima dalam 12 detik. Lihat log di atas." }
             }
+            if (result.isFailure) {
+                onLog("--- logcat (Shizuku / AndroidRuntime) ---\n")
+                runShell(
+                    connectPort,
+                    "logcat -d -t 500 | grep -iE 'shizuku|AndroidRuntime|fluentdesktop' | tail -n 30",
+                    onLog
+                )
+            }
+            result
         }
     }
 

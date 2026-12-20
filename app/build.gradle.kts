@@ -70,7 +70,7 @@ android {
     }
   }
   // Phase 4: modul Shizuku (shizuku-embedded/) dikompilasi dengan Java 21, dan javac menolak memakai
-  // kelas berversi lebih tinggi dari target. Karena itu :app ikut Java 21 (CI harus memakai JDK 21).
+  // kelas berversi lebih tinggi dari targetnya. Karena itu :app ikut Java 21 (CI harus memakai JDK 21).
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_21
     targetCompatibility = JavaVersion.VERSION_21
@@ -206,6 +206,12 @@ dependencies {
   implementation(project(":api"))
   implementation(project(":provider"))
   implementation(project(":shizuku-adb"))
+  // Server Shizuku dijalankan lewat app_process dengan CLASSPATH = APK aplikasi ini
+  // (libshizuku.so --apk=<base.apk>), jadi kelasnya (rikka.shizuku.server.ShizukuService,
+  // moe.shizuku.starter.ServiceStarter) HARUS ada di dalam APK. Tidak dipakai langsung dari kode :app,
+  // maka cukup runtimeOnly. Tanpa ini server mati seketika dengan ClassNotFoundException.
+  runtimeOnly(project(":server"))
+  runtimeOnly(project(":starter"))
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   // implementation(libs.okhttp)
