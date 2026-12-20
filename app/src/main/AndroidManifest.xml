@@ -33,6 +33,19 @@
         android:name="android.permission.DUMP"
         tools:ignore="ProtectedPermissions" />
 
+    <!-- Phase 4 (mode elevated): aplikasi ini berperan sebagai "manager" server Shizuku yang ditanam.
+         Awalan ${applicationId} harus sama dengan nilai di shizuku-embedded (ServerConstants,
+         BinderSender, ServiceStarter, ShizukuProvider). MANAGER = tanda aplikasi ini adalah manager
+         (otomatis diberikan karena level signature dan dideklarasikan di sini). API_V23 dideklarasikan
+         karena manifest modul :provider meminta izin ini. -->
+    <permission
+        android:name="${applicationId}.permission.MANAGER"
+        android:protectionLevel="signature" />
+    <permission
+        android:name="${applicationId}.permission.API_V23"
+        android:protectionLevel="dangerous" />
+    <uses-permission android:name="${applicationId}.permission.MANAGER" />
+
     <!-- Play-policy compliant package visibility for all launchable apps and core system intents -->
     <queries>
         <intent>
@@ -118,6 +131,17 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- Phase 4: penerima binder dari server Shizuku. Server (UID shell) mencarinya lewat authority
+             <applicationId>.shizuku. exported harus true, multiprocess harus false, dan izin
+             INTERACT_ACROSS_USERS_FULL hanya dimiliki shell/server, bukan aplikasi biasa. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
     </application>
 
 </manifest>
