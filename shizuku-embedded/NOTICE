@@ -1,0 +1,24 @@
+Windows Mobile menanam kode dari proyek Shizuku.
+
+Shizuku
+  Hak cipta (c) RikkaApps dan kontributor
+  https://github.com/RikkaApps/Shizuku
+  Lisensi: Apache License 2.0
+
+Shizuku-API
+  Hak cipta (c) RikkaApps dan kontributor
+  https://github.com/RikkaApps/Shizuku-API
+  Lisensi: lihat LICENSE pada repositori tersebut
+
+Perubahan oleh Windows Mobile (diberi tanda sesuai Apache-2.0 bagian 4b):
+  - Nama paket, authority provider, dan nama izin diganti agar tidak bentrok dengan
+    aplikasi Shizuku asli (lihat folder patches/ bila ada).
+  - Pengaturan build disesuaikan dengan Gradle/AGP milik repo ini.
+
+Ketentuan merek dari README upstream yang dipatuhi di sini:
+  - Tidak memakai "Shizuku" sebagai nama aplikasi.
+  - Tidak memakai application id moe.shizuku.privileged.api.
+  - Tidak mendeklarasikan izin moe.shizuku.manager.permission.*.
+  - Tidak memakai ikon launcher Shizuku.
+
+Salinan lisensi Apache-2.0: https://www.apache.org/licenses/LICENSE-2.0
