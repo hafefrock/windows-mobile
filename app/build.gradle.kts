@@ -195,6 +195,9 @@ dependencies {
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.tukaani.xz)
+  // Phase 2: engine emulator terminal Termux (Apache-2.0, via JitPack). Hanya kelas Java
+  // TerminalEmulator/TerminalBuffer yang dipakai; renderer & input ditulis sendiri di Compose.
+  implementation("com.github.termux.termux-app:terminal-emulator:v0.118.0")
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   // implementation(libs.okhttp)
