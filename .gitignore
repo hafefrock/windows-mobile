@@ -18,3 +18,8 @@ local.properties
 debug.keystore
 .android-preview/
 native-proot/.build/
+README_PROOT.md
+
+# winmobile-daemon (Phase 3): binary hasil build, jangan di-commit
+/winmobile-daemon/target
+app/src/main/jniLibs/*/libwinmobile_daemon.so
