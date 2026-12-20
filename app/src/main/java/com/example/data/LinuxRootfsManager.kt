@@ -8,6 +8,8 @@ import android.os.Build
 import android.os.SystemClock
 import com.example.service.SessionKeepAliveService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -177,6 +179,17 @@ class LinuxRootfsManager(private val context: Context) {
     private val nativeLibDir: String
         get() = context.applicationInfo.nativeLibraryDir.orEmpty()
 
+    /** Daemon Rust bersama (Phase 3): dipakai untuk unduh dan ekstrak rootfs. */
+    private val daemon: WinmobileDaemon
+        get() = WinmobileDaemon.shared(context)
+
+    /**
+     * True bila `winmobile-daemon` ada di APK dan berhasil dijalankan. Bila tidak, unduh/ekstrak
+     * memakai jalur Kotlin lama (`downloadFile` / `extractTarXzIntoDistro` / `tar`).
+     */
+    private suspend fun daemonReady(): Boolean =
+        daemon.isAvailable && daemon.ensureRunning().isSuccess
+
     fun rootfsDir(distro: LinuxDistro): File = File(baseDir, distro.id)
 
     suspend fun inspectEnvironment(): RootfsEnvironmentState = withContext(Dispatchers.IO) {
@@ -265,8 +278,8 @@ class LinuxRootfsManager(private val context: Context) {
             onProgress(null, "Menghubungi mirror resmi untuk ${distro.displayName}...")
             val source = resolveSource(distro, arch)
 
-            val archiveFile = File(context.cacheDir, "${distro.id}-${source.filename}")
-            downloadFile(source.url, archiveFile) { fraction, downloaded, total ->
+            // Laporan progres unduhan; dipakai jalur daemon maupun jalur Kotlin.
+            fun reportDownload(fraction: Float, downloaded: Long, total: Long) {
                 val pct = if (total > 0) "${(fraction * 100).toInt()}%" else ""
                 val msg = if (total > 0) {
                     "Mengunduh ${distro.displayName}: ${SystemIntegrationHelper.formatBytes(downloaded)} / ${SystemIntegrationHelper.formatBytes(total)} $pct"
@@ -276,19 +289,45 @@ class LinuxRootfsManager(private val context: Context) {
                 onProgress(fraction.takeIf { total > 0 }, msg)
             }
 
-            try {
-                onProgress(null, "Memverifikasi SHA-256 ${source.filename}...")
+            if (daemonReady()) {
+                // Jalur daemon (Phase 3): checksum resmi diambil lebih dulu, lalu daemon mengunduh
+                // (resumable lewat <berkas>.part) dan memverifikasi SHA-256 sendiri; checksum tidak
+                // cocok = unduhan gagal dan .part dihapus oleh daemon.
+                onProgress(null, "Mengambil checksum SHA-256 ${source.filename}...")
                 val expectedSha256 = resolveExpectedSha256(source)
-                val actualSha256 = computeSha256(archiveFile)
-                if (!actualSha256.equals(expectedSha256, ignoreCase = true)) {
-                    error(
-                        "SHA-256 tidak cocok untuk ${source.filename}. " +
-                            "Diharapkan $expectedSha256, didapat $actualSha256. Instalasi dibatalkan."
-                    )
+                // Awalan checksum pada nama berkas: .part dari build mirror lain (mis. rootfs.tar.xz
+                // LXC yang namanya selalu sama) tidak pernah dilanjutkan ke build yang berbeda.
+                val archiveFile = File(context.cacheDir, "${distro.id}-${expectedSha256.take(12)}-${source.filename}")
+                daemon.download(source.url, archiveFile, expectedSha256) { p ->
+                    val fraction = if (p.total > 0) (p.done.toFloat() / p.total.toFloat()).coerceIn(0f, 1f) else 0f
+                    reportDownload(fraction, p.done, p.total)
+                }.getOrThrow()
+                try {
+                    extractArchive(archiveFile, distro, onProgress)
+                } finally {
+                    archiveFile.delete()
                 }
-                extractArchive(archiveFile, distro, onProgress)
-            } finally {
-                archiveFile.delete()
+            } else {
+                // Jalur Kotlin lama (daemon tidak ada di APK atau gagal dijalankan).
+                val archiveFile = File(context.cacheDir, "${distro.id}-${source.filename}")
+                downloadFile(source.url, archiveFile) { fraction, downloaded, total ->
+                    reportDownload(fraction, downloaded, total)
+                }
+
+                try {
+                    onProgress(null, "Memverifikasi SHA-256 ${source.filename}...")
+                    val expectedSha256 = resolveExpectedSha256(source)
+                    val actualSha256 = computeSha256(archiveFile)
+                    if (!actualSha256.equals(expectedSha256, ignoreCase = true)) {
+                        error(
+                            "SHA-256 tidak cocok untuk ${source.filename}. " +
+                                "Diharapkan $expectedSha256, didapat $actualSha256. Instalasi dibatalkan."
+                        )
+                    }
+                    extractArchive(archiveFile, distro, onProgress)
+                } finally {
+                    archiveFile.delete()
+                }
             }
             configureBaseSystemFiles(distro)
 
@@ -713,21 +752,68 @@ class LinuxRootfsManager(private val context: Context) {
         }
     }
 
-    /** Mengekstrak .tar.gz (tar bawaan Android) atau .tar.xz (pengekstrak sendiri), dikenali dari isi berkas. */
+    /**
+     * Mengekstrak .tar.gz atau .tar.xz (dikenali dari isi berkas). Bila `winmobile-daemon` siap, ekstraksi
+     * dilakukan olehnya; bila tidak, jalur Kotlin lama (tar bawaan Android / pengekstrak sendiri).
+     */
     private suspend fun extractArchive(
         archive: File,
         distro: LinuxDistro,
         onProgress: (Float?, String) -> Unit
     ) {
-        when (sniffArchive(archive)) {
+        val kind = sniffArchive(archive)
+        if (kind == ArchiveKind.UNKNOWN) error("Format arsip tidak dikenali. Gunakan .tar.gz atau .tar.xz.")
+        if (daemonReady()) {
+            extractWithDaemon(archive, distro, onProgress)
+        } else when (kind) {
             ArchiveKind.GZIP -> {
                 onProgress(null, "Mengekstrak rootfs ${distro.displayName} (tar -xzf)...")
                 extractTarGzIntoDistro(archive, distro)
             }
             ArchiveKind.XZ -> extractTarXzIntoDistro(archive, distro, onProgress)
-            ArchiveKind.UNKNOWN -> error("Format arsip tidak dikenali. Gunakan .tar.gz atau .tar.xz.")
+            ArchiveKind.UNKNOWN -> Unit // sudah ditolak di atas
         }
         flattenSingleTopDir(rootfsDir(distro))
+    }
+
+    /**
+     * Ekstraksi lewat `winmobile-daemon` (streaming tanpa berkas sementara; symlink dipertahankan,
+     * hardlink diganti salinan). Hasil ditulis ke direktori sementara lalu dipindah ke rootfs, jadi
+     * pembatalan atau kegagalan di tengah jalan tidak meninggalkan rootfs setengah jadi yang
+     * terbaca "terpasang".
+     */
+    private suspend fun extractWithDaemon(
+        archive: File,
+        distro: LinuxDistro,
+        onProgress: (Float?, String) -> Unit
+    ) {
+        val dest = rootfsDir(distro)
+        val staging = File(baseDir, ".${distro.id}.extracting")
+        if (staging.exists()) staging.deleteRecursively()
+        staging.mkdirs()
+        try {
+            onProgress(null, "Mengekstrak rootfs ${distro.displayName} (daemon)...")
+            daemon.extract(archive, staging) { p ->
+                val fraction = if (p.total > 0) (p.done.toFloat() / p.total.toFloat()).coerceIn(0f, 1f) else null
+                onProgress(
+                    fraction,
+                    "Mengekstrak ${distro.displayName}: ${SystemIntegrationHelper.formatBytes(p.done)} / ${SystemIntegrationHelper.formatBytes(p.total)}"
+                )
+            }.getOrThrow()
+            if (dest.exists()) dest.deleteRecursively()
+            if (!staging.renameTo(dest)) {
+                error("Gagal memindahkan hasil ekstraksi ke ${dest.absolutePath}")
+            }
+        } catch (t: Throwable) {
+            // Setelah koneksi putus, daemon baru berhenti pada pesan progres berikutnya: tunggu
+            // sebentar lalu hapus lagi supaya tidak ada sisa tulisan terakhirnya.
+            withContext(NonCancellable) {
+                staging.deleteRecursively()
+                delay(800)
+                staging.deleteRecursively()
+            }
+            throw t
+        }
     }
 
     private suspend fun extractTarXzIntoDistro(
