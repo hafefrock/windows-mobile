@@ -139,20 +139,22 @@ class ElevatedModeViewModel(application: Application) : AndroidViewModel(applica
     }
 
     /**
-     * Memberi seluruh izin lewat ADB, lalu MEMERIKSA hasilnya: log menampilkan status menurut aplikasi
+     * Memberi seluruh izin sistem, lalu MEMERIKSA hasilnya: log menampilkan status menurut aplikasi
      * sendiri, menurut dumpsys package, dan mode appops tiap izin khusus. Perintah pm/appops diam bila
      * berhasil, jadi tanpa pemeriksaan ini "selesai dijalankan" tidak membuktikan apa-apa.
+     * Perintah dijalankan lewat [runPrivileged]: server Shizuku bila aktif (tanpa Debugging nirkabel),
+     * selain itu shell ADB.
      */
-    fun grantAllViaAdb() = launchBusy {
-        val port = _state.value.connectPort.toIntOrNull()
-        val grant = manager.runShell(port, privilege.grantCommandLine()) { appendRaw(it) }
+    fun grantAll() = launchBusy {
+        log("Mengaktifkan izin sistem...")
+        val grant = runPrivileged(privilege.grantCommandLine())
         if (grant.isFailure) {
             log("Gagal mengaktifkan izin: ${manager.describe(grant.exceptionOrNull()!!)}")
             return@launchBusy
         }
         log("Perintah izin dijalankan. Memeriksa hasilnya...")
         appendRaw(selfCheck())
-        manager.runShell(port, privilege.verifyCommandLine()) { appendRaw(it) }
+        runPrivileged(privilege.verifyCommandLine())
             .onFailure { log("Pemeriksaan lewat shell gagal: ${manager.describe(it)}") }
         log("Selesai. Tekan \"Periksa Ulang Status Izin\" di bagian bawah Pusat Izin.")
     }
