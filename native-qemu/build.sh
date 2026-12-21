@@ -68,8 +68,22 @@ mkdir -p "$WORK" "$OUT"
 cd "$WORK"
 
 if [ ! -d "qemu-${QEMU_VERSION}" ]; then
-  curl -fsSL "https://download.qemu.org/qemu-${QEMU_VERSION}.tar.xz" -o "qemu.tar.xz"
-  tar xf qemu.tar.xz
+  for url in \
+    "https://download.qemu.org/qemu-${QEMU_VERSION}.tar.xz" \
+    "https://github.com/qemu/qemu/archive/refs/tags/v${QEMU_VERSION}.tar.gz"; do
+    echo "== Mengunduh QEMU ${QEMU_VERSION} dari $url =="
+    if curl -fL --retry 3 --retry-delay 2 -sS "$url" -o qemu.tar.archive; then
+      mkdir -p "qemu-${QEMU_VERSION}"
+      tar xf qemu.tar.archive --strip-components=1 -C "qemu-${QEMU_VERSION}"
+      break
+    fi
+    echo "WARN: Gagal mengunduh dari $url, mencoba mirror berikutnya..." >&2
+    rm -f qemu.tar.archive
+  done
+  if [ ! -d "qemu-${QEMU_VERSION}" ]; then
+    echo "ERROR: Semua mirror gagal untuk QEMU ${QEMU_VERSION}" >&2
+    exit 1
+  fi
 fi
 
 cat > cross.txt <<EOF

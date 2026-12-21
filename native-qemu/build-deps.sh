@@ -46,12 +46,32 @@ PIXMAN_VER="0.43.4"
 GLIB_VER="2.80.5"
 SLIRP_VER="4.8.0"
 
+fetch() {
+  local out="$1"
+  shift
+  for url in "$@"; do
+    echo "== Mengunduh $out dari $url =="
+    if curl -fL --retry 3 --retry-delay 2 -sS "$url" -o "$out"; then
+      return 0
+    fi
+    echo "WARN: Gagal mengunduh dari $url, mencoba mirror berikutnya..." >&2
+    rm -f "$out"
+  done
+  echo "ERROR: Semua mirror gagal untuk $out" >&2
+  return 1
+}
+
 mkdir -p "$WORK" "$PREFIX/lib/pkgconfig" "$PREFIX/include"
 
 export PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig"
 export PKG_CONFIG_PATH="$PKG_CONFIG_LIBDIR"
 export CFLAGS="-fPIC -O2 -I$PREFIX/include"
 export LDFLAGS="-L$PREFIX/lib $EXTRA_LDFLAGS"
+
+LINK_ARGS="'-L$PREFIX/lib'"
+if [ -n "$EXTRA_LDFLAGS" ]; then
+  LINK_ARGS="$LINK_ARGS, '$EXTRA_LDFLAGS'"
+fi
 
 CROSS_FILE="$WORK/meson-cross.txt"
 cat > "$CROSS_FILE" <<EOF
@@ -64,7 +84,9 @@ pkg-config = 'pkg-config'
 
 [built-in options]
 c_args = ['-fPIC', '-O2', '-I$PREFIX/include']
-c_link_args = ['-L$PREFIX/lib'$( [ -n "$EXTRA_LDFLAGS" ] && echo ", '$EXTRA_LDFLAGS'" || echo "" )]
+cpp_args = ['-fPIC', '-O2', '-I$PREFIX/include']
+c_link_args = [$LINK_ARGS]
+cpp_link_args = [$LINK_ARGS]
 
 [host_machine]
 system = 'android'
@@ -76,7 +98,11 @@ EOF
 # 1. zlib
 cd "$WORK"
 if [ ! -f "$PREFIX/lib/pkgconfig/zlib.pc" ]; then
-  curl -fsSL "https://zlib.net/zlib-${ZLIB_VER}.tar.gz" -o zlib.tar.gz
+  echo "== [1/5] Membangun zlib ${ZLIB_VER} =="
+  fetch zlib.tar.gz \
+    "https://github.com/madler/zlib/releases/download/v${ZLIB_VER}/zlib-${ZLIB_VER}.tar.gz" \
+    "https://zlib.net/fossils/zlib-${ZLIB_VER}.tar.gz" \
+    "https://zlib.net/zlib-${ZLIB_VER}.tar.gz"
   rm -rf "zlib-${ZLIB_VER}" && tar xzf zlib.tar.gz
   cd "zlib-${ZLIB_VER}"
   CHOST="$TRIPLE" CC="$CC" AR="$AR" RANLIB="$RANLIB" CFLAGS="$CFLAGS" LDFLAGS="$LDFLAGS" \
@@ -88,11 +114,13 @@ fi
 # 2. libffi
 cd "$WORK"
 if [ ! -f "$PREFIX/lib/pkgconfig/libffi.pc" ]; then
-  curl -fsSL "https://github.com/libffi/libffi/releases/download/v${FFI_VER}/libffi-${FFI_VER}.tar.gz" -o libffi.tar.gz
+  echo "== [2/5] Membangun libffi ${FFI_VER} =="
+  fetch libffi.tar.gz \
+    "https://github.com/libffi/libffi/releases/download/v${FFI_VER}/libffi-${FFI_VER}.tar.gz"
   rm -rf "libffi-${FFI_VER}" && tar xzf libffi.tar.gz
   cd "libffi-${FFI_VER}"
   CC="$CC" CXX="$CXX" AR="$AR" RANLIB="$RANLIB" STRIP="$STRIP" CFLAGS="$CFLAGS" LDFLAGS="$LDFLAGS" \
-    ./configure --host="$TRIPLE" --prefix="$PREFIX" --enable-static --disable-shared --disable-docs
+    ./configure --host="$TRIPLE" --prefix="$PREFIX" --enable-static --disable-shared --disable-docs --disable-multi-os-directory
   make -j"$(nproc)"
   make install
 fi
@@ -100,22 +128,28 @@ fi
 # 3. pixman
 cd "$WORK"
 if [ ! -f "$PREFIX/lib/pkgconfig/pixman-1.pc" ]; then
-  curl -fsSL "https://cairographics.org/releases/pixman-${PIXMAN_VER}.tar.gz" -o pixman.tar.gz
-  rm -rf "pixman-${PIXMAN_VER}" && tar xzf pixman.tar.gz
-  cd "pixman-${PIXMAN_VER}"
+  echo "== [3/5] Membangun pixman ${PIXMAN_VER} =="
+  fetch pixman.tar.gz \
+    "https://www.cairographics.org/releases/pixman-${PIXMAN_VER}.tar.gz" \
+    "https://gitlab.freedesktop.org/pixman/pixman/-/archive/pixman-${PIXMAN_VER}/pixman-pixman-${PIXMAN_VER}.tar.gz"
+  rm -rf pixman-src && mkdir -p pixman-src && tar xzf pixman.tar.gz --strip-components=1 -C pixman-src
+  cd pixman-src
   meson setup build --cross-file "$CROSS_FILE" --prefix="$PREFIX" \
     --default-library=static -Dtests=disabled -Ddemos=disabled -Dgtk=disabled
   ninja -C build -j"$(nproc)"
   ninja -C build install
 fi
 
-# 4. glib (minimal, menggunakan subproject pcre2 bila diperlukan)
+# 4. glib (minimal)
 cd "$WORK"
 if [ ! -f "$PREFIX/lib/pkgconfig/glib-2.0.pc" ]; then
+  echo "== [4/5] Membangun glib ${GLIB_VER} =="
   GLIB_MINOR="${GLIB_VER%.*}"
-  curl -fsSL "https://download.gnome.org/sources/glib/${GLIB_MINOR}/glib-${GLIB_VER}.tar.xz" -o glib.tar.xz
-  rm -rf "glib-${GLIB_VER}" && tar xf glib.tar.xz
-  cd "glib-${GLIB_VER}"
+  fetch glib.tar.archive \
+    "https://download.gnome.org/sources/glib/${GLIB_MINOR}/glib-${GLIB_VER}.tar.xz" \
+    "https://gitlab.gnome.org/GNOME/glib/-/archive/${GLIB_VER}/glib-${GLIB_VER}.tar.gz"
+  rm -rf glib-src && mkdir -p glib-src && tar xf glib.tar.archive --strip-components=1 -C glib-src
+  cd glib-src
   meson setup build --cross-file "$CROSS_FILE" --prefix="$PREFIX" \
     --default-library=static -Dselinux=disabled -Dxattr=false -Dlibmount=disabled \
     -Dman-pages=disabled -Dtests=false -Dinstalled_tests=false -Dintrospection=disabled \
@@ -127,9 +161,11 @@ fi
 # 5. libslirp
 cd "$WORK"
 if [ ! -f "$PREFIX/lib/pkgconfig/slirp.pc" ]; then
-  curl -fsSL "https://gitlab.freedesktop.org/slirp/libslirp/-/archive/v${SLIRP_VER}/libslirp-v${SLIRP_VER}.tar.gz" -o slirp.tar.gz
-  rm -rf "libslirp-v${SLIRP_VER}" && tar xzf slirp.tar.gz
-  cd "libslirp-v${SLIRP_VER}"
+  echo "== [5/5] Membangun libslirp ${SLIRP_VER} =="
+  fetch slirp.tar.gz \
+    "https://gitlab.freedesktop.org/slirp/libslirp/-/archive/v${SLIRP_VER}/libslirp-v${SLIRP_VER}.tar.gz"
+  rm -rf slirp-src && mkdir -p slirp-src && tar xzf slirp.tar.gz --strip-components=1 -C slirp-src
+  cd slirp-src
   meson setup build --cross-file "$CROSS_FILE" --prefix="$PREFIX" \
     --default-library=static
   ninja -C build -j"$(nproc)"
