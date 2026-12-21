@@ -95,12 +95,21 @@ data class VmProfile(
     val sshHostPort: Int = 2222,
     val sshUser: String = "ubuntu",
     val extraForwards: List<VmPortForward> = emptyList(),
-    val extraArgs: String = "",
-    /** Folder di HP yang dibagikan ke guest lewat 9p (-virtfs). Kosong = tidak dibagikan. */
-    val sharedFolderPath: String = "",
-    /** mount_tag 9p: nama yang dipakai guest saat `mount -t 9p <tag> <titik-mount>`. */
-    val sharedFolderTag: String = "hostshare"
+    val extraArgs: String = ""
 )
+
+/**
+ * Folder di HP yang dibagikan ke SEMUA VM lewat 9p (-virtfs). Disimpan sekali (bukan per profil).
+ * [path] kosong = tidak dibagikan. [tag] = mount_tag yang dipakai guest saat
+ * `mount -t 9p <tag> <titik-mount>`.
+ */
+data class SharedFolderConfig(
+    val path: String = "",
+    val tag: String = "hostshare"
+) {
+    val enabled: Boolean
+        get() = path.isNotBlank()
+}
 
 data class QemuBinaryInfo(
     val arch: VmArch,
