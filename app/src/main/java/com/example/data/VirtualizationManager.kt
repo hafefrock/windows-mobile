@@ -42,6 +42,9 @@ class VirtualizationManager(private val context: Context) {
     private val sshConfigFile: File
         get() = File(vmsDir, "ssh_config.json")
 
+    private val sharedFolderConfigFile: File
+        get() = File(vmsDir, "shared_folder.json")
+
     private val binDir: File
         get() = File(context.filesDir, "bin").apply { mkdirs() }
 
@@ -260,6 +263,56 @@ class VirtualizationManager(private val context: Context) {
         sshConfigFile.writeText(o.toString(2))
     }
 
+    /**
+     * Konfigurasi folder bersama global. Bila berkas belum ada, ambil folder dari profil lama
+     * (versi per-VM) yang pertama kali terisi supaya pengaturan yang sudah dibuat tidak hilang.
+     */
+    suspend fun loadSharedFolderConfig(): SharedFolderConfig = withContext(Dispatchers.IO) {
+        if (sharedFolderConfigFile.exists()) {
+            return@withContext runCatching {
+                val o = JSONObject(sharedFolderConfigFile.readText())
+                SharedFolderConfig(
+                    path = o.optString("path", "").trim(),
+                    tag = sanitizeMountTag(o.optString("tag", "hostshare"))
+                )
+            }.getOrDefault(SharedFolderConfig())
+        }
+        runCatching {
+            if (!profilesFile.exists()) return@runCatching SharedFolderConfig()
+            val arr = JSONArray(profilesFile.readText())
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val legacyPath = o.optString("sharedFolderPath", "").trim()
+                if (legacyPath.isNotEmpty()) {
+                    val migrated = SharedFolderConfig(
+                        path = legacyPath,
+                        tag = sanitizeMountTag(o.optString("sharedFolderTag", "hostshare"))
+                    )
+                    // Simpan segera: profil yang disimpan ulang tidak lagi membawa field lama.
+                    runCatching {
+                        sharedFolderConfigFile.writeText(
+                            JSONObject().put("path", migrated.path).put("tag", migrated.tag).toString(2)
+                        )
+                    }
+                    return@runCatching migrated
+                }
+            }
+            SharedFolderConfig()
+        }.getOrDefault(SharedFolderConfig())
+    }
+
+    suspend fun saveSharedFolderConfig(config: SharedFolderConfig) = withContext(Dispatchers.IO) {
+        val o = JSONObject()
+            .put("path", config.path.trim())
+            .put("tag", sanitizeMountTag(config.tag))
+        val tmp = File(vmsDir, "shared_folder.json.tmp")
+        tmp.writeText(o.toString(2))
+        if (!tmp.renameTo(sharedFolderConfigFile)) {
+            tmp.copyTo(sharedFolderConfigFile, overwrite = true)
+            tmp.delete()
+        }
+    }
+
     suspend fun probeTcpPort(host: String, port: Int, timeoutMs: Int = 2000): TcpProbeResult =
         withContext(Dispatchers.IO) {
             val cleanHost = host.trim().ifBlank { "127.0.0.1" }
@@ -297,12 +350,13 @@ class VirtualizationManager(private val context: Context) {
         profile: VmProfile,
         binaryPath: String,
         kvmAccessible: Boolean,
+        sharedFolder: SharedFolderConfig? = null,
         onLogLine: (String) -> Unit,
         onStarted: (Long?) -> Unit,
         onExit: (Int) -> Unit
     ): Result<Unit> = runCatching {
         stopVmProcess(profile.id)
-        val cmd = buildQemuCommand(profile, binaryPath, kvmAccessible)
+        val cmd = buildQemuCommand(profile, binaryPath, kvmAccessible, sharedFolder)
         val pb = ProcessBuilder(cmd)
             .directory(vmsDir)
             .redirectErrorStream(true)
@@ -455,7 +509,8 @@ class VirtualizationManager(private val context: Context) {
         fun buildQemuCommand(
             profile: VmProfile,
             binaryPath: String? = null,
-            kvmAccessible: Boolean = false
+            kvmAccessible: Boolean = false,
+            sharedFolder: SharedFolderConfig? = null
         ): List<String> {
             val args = mutableListOf<String>()
             args += (binaryPath?.takeIf { it.isNotBlank() } ?: profile.arch.binaryName)
@@ -505,11 +560,12 @@ class VirtualizationManager(private val context: Context) {
             args += listOf("-netdev", netdev)
             args += listOf("-device", "virtio-net-pci,netdev=net0")
 
-            if (profile.sharedFolderPath.isNotBlank()) {
+            if (sharedFolder != null && sharedFolder.enabled) {
+                // Folder bersama bersifat global (satu konfigurasi untuk semua VM).
                 // Koma pada nilai opsi QEMU harus digandakan. security_model=none: aplikasi tidak
                 // berjalan sebagai root sehingga mapped/passthrough tidak bisa mengubah kepemilikan.
-                val sharedPath = profile.sharedFolderPath.trim().replace(",", ",,")
-                val tag = sanitizeMountTag(profile.sharedFolderTag)
+                val sharedPath = sharedFolder.path.trim().replace(",", ",,")
+                val tag = sanitizeMountTag(sharedFolder.tag)
                 args += listOf("-virtfs", "local,path=$sharedPath,mount_tag=$tag,security_model=none,id=fs0")
             }
 
@@ -538,8 +594,10 @@ class VirtualizationManager(private val context: Context) {
         fun buildQemuShellLine(
             profile: VmProfile,
             binaryPath: String? = null,
-            kvmAccessible: Boolean = false
-        ): String = buildQemuCommand(profile, binaryPath, kvmAccessible).joinToString(" ") { shellQuote(it) }
+            kvmAccessible: Boolean = false,
+            sharedFolder: SharedFolderConfig? = null
+        ): String = buildQemuCommand(profile, binaryPath, kvmAccessible, sharedFolder)
+            .joinToString(" ") { shellQuote(it) }
 
         fun buildSshCommand(config: SshBridgeConfig): String {
             val safeUser = config.user.trim().replace(Regex("[^A-Za-z0-9._-]"), "").ifBlank { "droid" }
@@ -585,8 +643,6 @@ class VirtualizationManager(private val context: Context) {
                 .put("sshUser", p.sshUser)
                 .put("extraForwards", fwArr)
                 .put("extraArgs", p.extraArgs)
-                .put("sharedFolderPath", p.sharedFolderPath)
-                .put("sharedFolderTag", p.sharedFolderTag)
         }
 
         internal fun jsonToProfile(o: JSONObject): VmProfile {
@@ -612,9 +668,7 @@ class VirtualizationManager(private val context: Context) {
                 sshHostPort = o.optInt("sshHostPort", 2222).coerceIn(0, 65535),
                 sshUser = o.optString("sshUser", "ubuntu").ifBlank { "ubuntu" },
                 extraForwards = forwards,
-                extraArgs = o.optString("extraArgs", ""),
-                sharedFolderPath = o.optString("sharedFolderPath", ""),
-                sharedFolderTag = sanitizeMountTag(o.optString("sharedFolderTag", "hostshare"))
+                extraArgs = o.optString("extraArgs", "")
             )
         }
     }
