@@ -109,6 +109,20 @@ export PKG_CONFIG_PATH="$PKG_CONFIG_LIBDIR"
 export LDFLAGS="-L$SYSROOT_DEPS/lib $EXTRA_LDFLAGS"
 export CFLAGS="-fPIC -O2 -I$SYSROOT_DEPS/include"
 
+# NDK hanya menyediakan clang/llvm-*, bukan ${TRIPLE}-gcc dkk.
+export CC="$TC/${TRIPLE}${API}-clang"
+export CXX="$TC/${TRIPLE}${API}-clang++"
+export AR="$TC/llvm-ar"
+export NM="$TC/llvm-nm"
+export RANLIB="$TC/llvm-ranlib"
+export STRIP="$TC/llvm-strip"
+export OBJCOPY="$TC/llvm-objcopy"
+
+# glib dkk. statis: perlu --static agar -liconv dan pcre2 ikut di-link
+printf '#!/bin/sh\nexec pkg-config --static "$@"\n' > "$WORK/pkg-config-static"
+chmod +x "$WORK/pkg-config-static"
+export PKG_CONFIG="$WORK/pkg-config-static"
+
 ../qemu-"${QEMU_VERSION}"/configure \
   --cross-prefix="${TRIPLE}-" \
   --target-list="${TARGET_ARCH}-softmmu" \
