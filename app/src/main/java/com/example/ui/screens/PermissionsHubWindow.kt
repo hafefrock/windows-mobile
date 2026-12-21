@@ -160,6 +160,8 @@ fun PermissionsHubWindow(
                     onCopyAdbProotPush = onCopyAdbProotPush
                 )
 
+                RootToolsCard(isRootAvailable = privilegeBridge.isRootAvailable)
+
                 Spacer(Modifier.height(4.dp))
                 OutlinedButton(
                     onClick = onRefresh,
