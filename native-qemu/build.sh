@@ -94,6 +94,14 @@ fi
     fsdev/9p-marshal.h fsdev/9p-iov-marshal.c hw/9pfs/9p.c
 )
 
+# Bionic tidak punya shm_open/shm_unlink. hostmem-shm.c (backend memory-backend-shm)
+# hanya mendaftarkan tipe objeknya sendiri dan tidak dipakai aplikasi, jadi dikeluarkan
+# dari daftar build (tidak ada opsi configure untuk mematikannya di QEMU 9.1.2).
+(
+  cd "qemu-${QEMU_VERSION}"
+  sed -i "/hostmem-shm\.c/d" backends/meson.build
+)
+
 cat > cross.txt <<EOF
 [binaries]
 c = '$TC/${TRIPLE}${API}-clang'
