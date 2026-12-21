@@ -126,6 +126,7 @@ export PKG_CONFIG="$WORK/pkg-config-static"
 # configure QEMU butuh modul distlib
 python3 -c 'import distlib.version' 2>/dev/null || python3 -m pip install distlib
 
+# vhost-user/VDUSE dimatikan: tidak dipakai aplikasi dan gagal dikompilasi dengan header NDK
 ../qemu-"${QEMU_VERSION}"/configure \
   --cross-prefix="${TRIPLE}-" \
   --target-list="${TARGET_ARCH}-softmmu" \
@@ -136,7 +137,11 @@ python3 -c 'import distlib.version' 2>/dev/null || python3 -m pip install distli
   --disable-curses \
   --enable-tcg \
   --enable-slirp \
-  --enable-tools
+  --enable-tools \
+  --disable-vhost-user \
+  --disable-vhost-user-blk-server \
+  --disable-libvduse \
+  --disable-vduse-blk-export
 
 ninja -j"$(nproc)" "qemu-system-${TARGET_ARCH}" qemu-img
 
