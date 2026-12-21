@@ -122,6 +122,7 @@ data class RootfsEnvironmentState(
     val prootSourceLabel: String = "Belum ada",
     val isFilesDirExecBlocked: Boolean = false,
     val isShizukuInstalled: Boolean = false,
+    val isElevatedServerRunning: Boolean = false,
     val isAvfTerminalInstalled: Boolean = false,
     val statuses: Map<LinuxDistro, DistroStatus> = emptyMap(),
     val phantom: PhantomState = PhantomState(),
@@ -210,6 +211,7 @@ class LinuxRootfsManager(private val context: Context) {
             prootSourceLabel = prootSource,
             isFilesDirExecBlocked = wxBlocked,
             isShizukuInstalled = shizukuInstalled,
+            isElevatedServerRunning = runCatching { rikka.shizuku.Shizuku.pingBinder() }.getOrDefault(false),
             isAvfTerminalInstalled = avfInstalled,
             statuses = LinuxDistro.entries
                 .filter { it != LinuxDistro.ANDROID_SH }
@@ -399,6 +401,8 @@ class LinuxRootfsManager(private val context: Context) {
     suspend fun removeDistro(distro: LinuxDistro): Boolean = withContext(Dispatchers.IO) {
         val dir = rootfsDir(distro)
         if (!dir.exists()) return@withContext true
+        // Menghapus rootfs yang masih punya mount bisa ikut menghapus isi mount tersebut.
+        if (hasActiveMounts(distro)) return@withContext false
         runCatching {
             dir.deleteRecursively()
         }.getOrDefault(false)
@@ -424,22 +428,9 @@ class LinuxRootfsManager(private val context: Context) {
         val prootPath = findProotBinary()
         val rootPath = status.rootfsPath
         val shellBin = if (File(rootfsDir(distro), "bin/bash").exists()) "/bin/bash" else "/bin/sh"
-        val escapedCmd = command.replace("'", "'\"'\"'")
 
         if (suPath != null) {
-            // Real rooted Linux chroot with /proc, /sys, /dev bind mounts
-            val script = buildString {
-                append("ROOT='$rootPath'; ")
-                append("mkdir -p \"\$ROOT/proc\" \"\$ROOT/sys\" \"\$ROOT/dev\" \"\$ROOT/dev/pts\" \"\$ROOT/tmp\" \"\$ROOT/sdcard\"; ")
-                append("mountpoint -q \"\$ROOT/proc\" || mount -t proc proc \"\$ROOT/proc\" 2>/dev/null; ")
-                append("mountpoint -q \"\$ROOT/sys\" || mount -t sysfs sys \"\$ROOT/sys\" 2>/dev/null; ")
-                append("mountpoint -q \"\$ROOT/dev\" || mount -o bind /dev \"\$ROOT/dev\" 2>/dev/null; ")
-                append("mountpoint -q \"\$ROOT/dev/pts\" || mount -o bind /dev/pts \"\$ROOT/dev/pts\" 2>/dev/null; ")
-                append("mountpoint -q \"\$ROOT/sdcard\" || mount -o bind /sdcard \"\$ROOT/sdcard\" 2>/dev/null; ")
-                append("chroot \"\$ROOT\" /usr/bin/env -i HOME=/root LANG=C.UTF-8 TERM=xterm-256color ")
-                append("PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin ")
-                append("$shellBin -c '$escapedCmd'")
-            }
+            val script = buildChrootScript(rootPath, shellBin, command)
             return@withContext runProcess(listOf(suPath, "-c", script), timeoutMs, maxOutputChars)
         }
 
@@ -481,6 +472,40 @@ class LinuxRootfsManager(private val context: Context) {
             isError = true
         )
     }
+
+    /**
+     * Skrip root: chroot di dalam namespace privat (`unshare`), sehingga semua mount hilang sendiri saat
+     * perintah selesai. PID/UTS/IPC ikut dipisah bila kernel mengizinkan. `/sdcard` HANYA di-bind bila
+     * mount sudah dipastikan privat, supaya penghapusan rootfs tidak pernah menyentuh penyimpanan pengguna.
+     */
+    private fun buildChrootScript(rootPath: String, shellBin: String, command: String): String {
+        val root = shellQuote(rootPath)
+        val inner = listOf(
+            "ROOT=$root",
+            "PRIV=0",
+            "if [ \"\$NS\" = 1 ]; then { mount --make-rprivate / || mount -o rprivate none /; } 2>/dev/null && PRIV=1; fi",
+            "mkdir -p \"\$ROOT/proc\" \"\$ROOT/sys\" \"\$ROOT/dev\" \"\$ROOT/tmp\" \"\$ROOT/sdcard\"",
+            "mountpoint -q \"\$ROOT/proc\" || mount -t proc proc \"\$ROOT/proc\" 2>/dev/null",
+            "mountpoint -q \"\$ROOT/sys\" || mount -t sysfs sys \"\$ROOT/sys\" 2>/dev/null",
+            "mountpoint -q \"\$ROOT/dev\" || mount -o bind /dev \"\$ROOT/dev\" 2>/dev/null",
+            "mountpoint -q \"\$ROOT/dev/pts\" || mount -o bind /dev/pts \"\$ROOT/dev/pts\" 2>/dev/null",
+            "if [ \"\$PRIV\" = 1 ]; then mount -o bind /sdcard \"\$ROOT/sdcard\" 2>/dev/null; fi",
+            "exec chroot \"\$ROOT\" /usr/bin/env -i HOME=/root LANG=C.UTF-8 TERM=xterm-256color " +
+                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin $shellBin -c ${shellQuote(command)}"
+        ).joinToString("; ")
+        val quoted = shellQuote(inner)
+        return "if unshare -m -u -i -p -f true 2>/dev/null; then NS=1 exec unshare -m -u -i -p -f sh -c $quoted; " +
+            "elif unshare -m true 2>/dev/null; then NS=1 exec unshare -m sh -c $quoted; " +
+            "else NS=0 exec sh -c $quoted; fi"
+    }
+
+    private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+
+    /** True bila masih ada mount di dalam rootfs (mis. sisa chroot versi lama sebelum perangkat dimulai ulang). */
+    private fun hasActiveMounts(distro: LinuxDistro): Boolean =
+        runCatching {
+            File("/proc/self/mounts").readText().contains("/files/linux/${distro.id}/")
+        }.getOrDefault(false)
 
     fun buildAvfTerminalIntent(): Intent? =
         context.packageManager.getLaunchIntentForPackage(avfPackageName)
