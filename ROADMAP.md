@@ -193,7 +193,7 @@ Bagian ini sudah tersedia di kode sumber repositori:
   - Jembatan SSH/vsock lokal ke Terminal PTY (simpan host/port/user, uji konektivitas TCP + banner SSH asli, salin perintah `ssh`/`sftp`, dan luncurkan `ssh` langsung di `PtyTerminalWindow`). Catatan: API pembuatan VM kustom AVF (`MANAGE_VIRTUAL_MACHINE`) hanya dimiliki aplikasi sistem, sehingga aplikasi biasa mengelola VM resmi lewat peluncuran & jembatan SSH lokal.
 - [x] Fallback **QEMU (`qemu-system-aarch64` / `x86_64` / `arm`)** untuk HP tanpa dukungan AVF/pKVM:
   - [x] Kompilasi binary QEMU native via NDK ke `jniLibs/<abi>/`. (Skrip `native-qemu/build-deps.sh`, `native-qemu/build.sh`, panduan `native-qemu/README.md`, dan workflow `.github/workflows/native-qemu.yml` yang dipanggil oleh `android-build.yml`. Build CI lolos untuk kedua ABI: `libqemu-system-aarch64.so` (`arm64-v8a`) dan `libqemu-system-arm.so` (`armeabi-v7a`), plus firmware UEFI dan ROM virtio di `assets/qemu/`. Binary dan firmware diunduh dari artifact ke `jniLibs` dan terpaket di APK, diperiksa oleh langkah "Periksa QEMU ada di dalam APK". Target `x86_64` belum dibangun (bukan target rilis). Belum diuji jalan di perangkat (masuk Phase 9).)
-  - [x] Pengelola file image `.qcow2` / `.img` / `.iso` (termasuk pembacaan ukuran virtual header `qcow2` dan pembuatan image sparse `.img` baru), **RAM slider** (dibatasi RAM host `/proc/meminfo`), **CPU core selector**, pilihan akselerator (`AUTO`/`KVM`/`TCG`), **port forwarding SSH otomatis** (`hostfwd`), pratinjau/salin perintah, serta eksekusi proses nyata + log serial bila binary QEMU tersedia (`VirtualizationCard.kt`, `VmProfileDialog.kt`).
+  - [x] Pengelola file image `.qcow2` / `.img` / `.iso` (termasuk pembacaan ukuran virtual header `qcow2` dan pembuatan image sparse `.img` baru), **RAM slider** (dibatasi RAM host `/proc/meminfo`), **CPU core selector**, pilihan akselerator (`AUTO`/`KVM`/`TCG`), **port forwarding SSH otomatis** (`hostfwd`), **folder bersama 9p** (`-virtfs`, konfigurasi global di bagian Folder Bersama tab QEMU, dengan peringatan izin Akses Semua File untuk folder di luar penyimpanan aplikasi dan peringatan bila folder tidak ada), pratinjau/salin perintah, serta eksekusi proses nyata + log serial bila binary QEMU tersedia (`VirtualizationCard.kt`, `VmProfileDialog.kt`). Build CI lolos; belum diuji di perangkat (masuk Phase 9).
 
 ---
 
@@ -265,8 +265,19 @@ Bagian ini sudah tersedia di kode sumber repositori:
 - [ ] Phase 4, root: perintah distro berjalan lewat `chroot` dengan `unshare`; tidak ada mount tersisa; hapus distro tidak menyentuh `/sdcard`.
 - [ ] Phase 4, Alat Root: daftar/mulai/hentikan LXC, tampilan `iptables`, dan daftar USB.
 
-**Uji Phase 5–8 (dikerjakan setelah fiturnya selesai dibangun):**
-- [ ] Phase 5: AVF/pKVM dan QEMU (butuh perangkat 64-bit yang mendukung).
+**Uji Phase 5 (AVF & QEMU; fitur sudah dibangun, build CI lolos; tinggal diuji di HP):**
+- [ ] Deteksi AVF di kartu "Virtualisasi Kernel (AVF & QEMU)": `VirtualizationService`, fitur `android.software.virtualization_framework`, `ro.boot.hypervisor.*`, `/dev/kvm`, dan aplikasi VM Debian resmi terbaca benar di HP Android 15/16+ yang mendukung `pKVM`; di HP tanpa dukungan dan di `armeabi-v7a` kartu mengarahkan ke fallback QEMU TCG.
+- [ ] Jembatan SSH/vsock: simpan host/port/user, uji koneksi TCP + banner SSH, salin perintah `ssh`/`sftp`, dan `ssh` terbuka di `PtyTerminalWindow` sampai masuk ke VM Debian resmi.
+- [ ] Di VM Debian resmi AVF: `systemd` aktif (`systemctl is-system-running`) dan Docker/Podman bisa menjalankan kontainer (tujuan Phase 5).
+- [ ] `libqemu-system-aarch64.so` (`arm64-v8a`) dan `libqemu-system-arm.so` (`armeabi-v7a`) bisa dieksekusi dari `nativeLibraryDir` tanpa galat linker/W^X (`--version` jalan). Periksa juga alignment segmen LOAD 16 KB pada binary `arm64-v8a` di HP berpage 16 KB (belum diperiksa di `BUILD_REPORT.md`).
+- [ ] Firmware UEFI (`edk2-*-code.fd`) dan `efi-virtio.rom` dari `assets/qemu/` terbaca dan dipakai saat VM mulai.
+- [ ] Pengelola image: buat image sparse `.img` baru, baca ukuran virtual header `.qcow2`, dan pilih file `.iso`.
+- [ ] Boot VM sungguhan: guest `arm64` di `arm64-v8a` (TCG, dan KVM bila `/dev/kvm` tersedia) dan guest `armhf` di `armeabi-v7a` (TCG) sampai prompt login; log serial tampil di UI; Mulai/Hentikan VM bersih (tidak ada proses `qemu` tersisa).
+- [ ] Pengaturan VM: RAM slider dibatasi RAM host, CPU core selector berlaku di guest (`nproc`), pilihan `AUTO`/`KVM`/`TCG` (KVM tanpa `/dev/kvm` gagal dengan pesan jelas atau jatuh ke TCG), dan pratinjau/salin perintah sesuai yang dijalankan.
+- [ ] Port forwarding SSH otomatis (`hostfwd`): `ssh` dari Terminal PTY ke guest lewat port yang diteruskan berhasil.
+- [ ] Folder bersama 9p: peringatan izin Akses Semua File dan peringatan folder tidak ada muncul sesuai keadaan; di guest `mount -t 9p` membaca dan menulis berkas dari folder HP.
+
+**Uji Phase 6–8 (dikerjakan setelah fiturnya selesai dibangun):**
 - [ ] Phase 6: display server Linux GUI dan akselerasi GPU.
 - [ ] Phase 7: audio, kamera, USB, jaringan, dan integrasi desktop.
 - [ ] Phase 8: Box64/FEX-Emu dan aplikasi Windows lewat Wine.
