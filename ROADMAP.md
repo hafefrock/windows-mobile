@@ -246,6 +246,7 @@ Bagian ini sudah tersedia di kode sumber repositori:
 - [ ] `bash`, `apt update`, `python3`, `git`, `gcc`, dan `node` berjalan di Ubuntu (juga Alpine dengan `apk update`).
 - [ ] Unduh dan pasang Alpine, Debian, dan Kali (termasuk verifikasi SHA-256 dan ekstraktor `.tar.xz`).
 - [ ] Unduh dan pasang Arch (image LXC) dan Fedora — hanya `arm64`, butuh HP 64-bit.
+- [ ] Ubuntu 24.04 `armhf` di HP 32-bit: periksa apakah rootfs-nya ada di mirror. Bila tidak ada, sembunyikan opsi Ubuntu di `armeabi-v7a` dan arahkan ke Debian 12 / Alpine (lihat bagian 1A).
 - [ ] `--link2symlink`: `dpkg` mengekstrak paket berisi *hardlink* tanpa galat.
 - [ ] `libproot.so` + `libproot-loader.so` berjalan di perangkat berpage 16 KB (Android 15+, `arm64`).
 - [ ] Penjaga sesi (*Foreground Service*) menjaga sesi hidup di latar belakang, dan perintah ADB Phantom Process Killer berhasil dijalankan.
@@ -257,12 +258,14 @@ Bagian ini sudah tersedia di kode sumber repositori:
 - [ ] Keyboard fisik: `Ctrl+C`, `Ctrl+D`, `Ctrl+Z`, `Ctrl+Shift+C/V`.
 - [ ] Tombol `F1–F12`, seleksi teks sentuh (Pilih/Salin), ketuk URL, multi-tab (tambah/tutup/pindah tab, sesi tetap hidup di tab latar), dan scroll wheel mouse.
 
-**Uji Phase 3–8 (dikerjakan setelah fiturnya selesai dibangun):**
+**Uji Phase 3 dan 4 (fitur sudah dibangun, build CI lolos; tinggal diuji di HP):**
 - [ ] Phase 3: `winmobile-daemon` di perangkat nyata (jalan dari `nativeLibraryDir`, unduh HTTPS resume + SHA-256, ekstrak `.tar.xz` rootfs sungguhan, pasang distro lewat daemon (dan jalur cadangan Kotlin bila daemon tidak ada), snapshot/restore Ubuntu/Alpine, tab Proses/Sesi di Manajer Tugas (`ps`/`kill`), sesi latar belakang bertahan saat jendela ditutup).
 - [ ] Phase 4, penerapan otomatis: saat server menyala, izin aktif dan Phantom Process Killer mati tanpa menekan tombol; sakelarnya bisa dimatikan.
-- [ ] Phase 4, server: `elevated id` di terminal Android /sh menampilkan `uid=2000(shell)`; baris "Server elevated" di Linux Manager sesuai keadaan.
+- [ ] Phase 4, server: `elevated id` di terminal Android /sh menampilkan `uid=2000(shell)`; baris "Server elevated" di Linux Manager sesuai keadaan. (Pairing, server aktif, "Aktifkan izin", dan "Matikan Phantom Process Killer" sudah dicoba di HP, tetapi hasilnya belum dicatat di sini; centang setelah ada log atau konfirmasi.)
 - [ ] Phase 4, root: perintah distro berjalan lewat `chroot` dengan `unshare`; tidak ada mount tersisa; hapus distro tidak menyentuh `/sdcard`.
 - [ ] Phase 4, Alat Root: daftar/mulai/hentikan LXC, tampilan `iptables`, dan daftar USB.
+
+**Uji Phase 5–8 (dikerjakan setelah fiturnya selesai dibangun):**
 - [ ] Phase 5: AVF/pKVM dan QEMU (butuh perangkat 64-bit yang mendukung).
 - [ ] Phase 6: display server Linux GUI dan akselerasi GPU.
 - [ ] Phase 7: audio, kamera, USB, jaringan, dan integrasi desktop.
