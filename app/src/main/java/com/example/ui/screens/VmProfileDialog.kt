@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AvfEnvironmentState
 import com.example.data.DiskImageFormat
+import com.example.data.SharedFolderConfig
 import com.example.data.VirtualizationManager
 import com.example.data.VmAccel
 import com.example.data.VmArch
@@ -50,7 +51,8 @@ import kotlin.math.roundToInt
 /**
  * Dialog tambah / ubah profil VM QEMU (Phase 5).
  * Menyediakan slider RAM (dibatasi RAM host), pemilih jumlah core CPU, arsitektur, akselerator,
- * image disk/ISO, serta port forwarding SSH otomatis.
+ * image disk/ISO, serta port forwarding SSH otomatis. Folder bersama 9p bersifat global
+ * (diatur di tab QEMU), dialog ini hanya menampilkannya di pratinjau perintah.
  */
 @Composable
 fun VmProfileDialog(
@@ -58,7 +60,8 @@ fun VmProfileDialog(
     env: AvfEnvironmentState,
     images: List<VmDiskImage>,
     onDismiss: () -> Unit,
-    onSave: (VmProfile) -> Unit
+    onSave: (VmProfile) -> Unit,
+    sharedFolder: SharedFolderConfig = SharedFolderConfig()
 ) {
     val tokens = LocalFluentTokens.current
     val availableArches = remember(env.isArm64) {
@@ -88,8 +91,6 @@ fun VmProfileDialog(
     var sshPortText by remember { mutableStateOf((initial?.sshHostPort ?: 2222).toString()) }
     var sshUser by remember { mutableStateOf(initial?.sshUser ?: "ubuntu") }
     var extraArgs by remember { mutableStateOf(initial?.extraArgs.orEmpty()) }
-    var sharedFolderPath by remember { mutableStateOf(initial?.sharedFolderPath.orEmpty()) }
-    var sharedFolderTag by remember { mutableStateOf(initial?.sharedFolderTag ?: "hostshare") }
 
     val roundedRamMb = ((ramSlider / 128f).roundToInt() * 128).coerceIn(256, safeMaxRam)
     val parsedSshPort = sshPortText.toIntOrNull()?.coerceIn(1, 65535) ?: 0
@@ -109,16 +110,15 @@ fun VmProfileDialog(
         sshHostPort = parsedSshPort,
         sshUser = sshUser.trim().ifBlank { "ubuntu" },
         extraForwards = initial?.extraForwards.orEmpty(),
-        extraArgs = extraArgs.trim(),
-        sharedFolderPath = sharedFolderPath.trim(),
-        sharedFolderTag = VirtualizationManager.sanitizeMountTag(sharedFolderTag)
+        extraArgs = extraArgs.trim()
     )
 
-    val previewCmd = remember(draftProfile, env.qemuBinaries, env.devKvmAccessible) {
+    val previewCmd = remember(draftProfile, env.qemuBinaries, env.devKvmAccessible, sharedFolder) {
         VirtualizationManager.buildQemuShellLine(
             profile = draftProfile,
             binaryPath = env.qemuBinaries[draftProfile.arch]?.path,
-            kvmAccessible = env.devKvmAccessible
+            kvmAccessible = env.devKvmAccessible,
+            sharedFolder = sharedFolder
         )
     }
 
@@ -293,33 +293,6 @@ fun VmProfileDialog(
                         label = { Text("User SSH") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
-                    )
-                }
-
-                OutlinedTextField(
-                    value = sharedFolderPath,
-                    onValueChange = { sharedFolderPath = it },
-                    label = { Text("Folder bersama HP (opsional)") },
-                    placeholder = { Text("/sdcard/Download") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("vm_shared_folder_input")
-                )
-                if (sharedFolderPath.isNotBlank()) {
-                    OutlinedTextField(
-                        value = sharedFolderTag,
-                        onValueChange = { sharedFolderTag = it },
-                        label = { Text("Nama mount 9p") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Text(
-                        text = "Di dalam VM: mount -t 9p -o trans=virtio,version=9p2000.L " +
-                            "${VirtualizationManager.sanitizeMountTag(sharedFolderTag)} /mnt/hp",
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 10.sp,
-                        color = tokens.inkSecondary
                     )
                 }
 
