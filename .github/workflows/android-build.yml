@@ -16,8 +16,13 @@ env:
   NDK_VERSION: 27.2.12479018
 
 jobs:
+  qemu:
+    name: QEMU
+    uses: ./.github/workflows/native-qemu.yml
+
   debug:
     name: Build APK Debug
+    needs: qemu
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -53,11 +58,39 @@ jobs:
       - name: Salin .env dari contoh
         run: cp -n .env.example .env || true
 
+      - name: Ambil binary QEMU arm64-v8a
+        uses: actions/download-artifact@v4
+        with:
+          name: qemu-arm64-v8a
+          path: app/src/main/jniLibs/arm64-v8a
+
+      - name: Ambil binary QEMU armeabi-v7a
+        uses: actions/download-artifact@v4
+        with:
+          name: qemu-armeabi-v7a
+          path: app/src/main/jniLibs/armeabi-v7a
+
+      - name: Ambil firmware QEMU
+        uses: actions/download-artifact@v4
+        with:
+          pattern: qemu-firmware-*
+          merge-multiple: true
+          path: app/src/main/assets/qemu
+
       - name: Build debug APK (termasuk PRoot native lewat Gradle)
         run: |
           set -o pipefail
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace 2>&1 | tee gradle.log
+
+      - name: Periksa QEMU ada di dalam APK
+        run: |
+          APK=$(ls app/build/outputs/apk/debug/*.apk | head -n 1)
+          unzip -l "$APK" > apk-list.txt
+          for f in lib/arm64-v8a/libqemu-system-aarch64.so lib/armeabi-v7a/libqemu-system-arm.so \
+            assets/qemu/edk2-aarch64-code.fd assets/qemu/edk2-arm-code.fd assets/qemu/efi-virtio.rom; do
+            grep -q "$f" apk-list.txt || { echo "TIDAK ADA di APK: $f"; exit 1; }
+          done
 
       - name: Unggah APK debug
         uses: actions/upload-artifact@v4
@@ -97,4 +130,3 @@ jobs:
           git commit -m "ci: laporan build otomatis [skip ci]" || exit 0
           git pull --rebase origin main || true
           git push || true
-          

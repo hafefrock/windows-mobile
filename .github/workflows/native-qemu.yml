@@ -1,0 +1,106 @@
+name: Native QEMU
+
+# Dipanggil oleh android-build.yml; bisa juga dijalankan manual.
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      arm64_targets:
+        description: "Target QEMU untuk arm64-v8a (pisahkan spasi: aarch64 x86_64)"
+        required: false
+        default: "aarch64"
+
+env:
+  NDK_VERSION: 27.2.12479018
+
+jobs:
+  qemu:
+    name: Build QEMU (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a
+            default_targets: "aarch64"
+          - abi: armeabi-v7a
+            default_targets: "arm"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pakai hasil QEMU tersimpan bila native-qemu tidak berubah
+        id: hasil
+        uses: actions/cache@v4
+        with:
+          path: |
+            app/src/main/jniLibs/${{ matrix.abi }}/libqemu*.so
+            app/src/main/assets/qemu
+          key: qemu-out-${{ matrix.abi }}-${{ env.NDK_VERSION }}-${{ github.event.inputs.arm64_targets }}-${{ hashFiles('native-qemu/*.sh', '.github/workflows/native-qemu.yml') }}
+
+      - uses: actions/setup-python@v5
+        if: steps.hasil.outputs.cache-hit != 'true'
+        with:
+          python-version: "3.11"
+
+      - name: Pasang alat host & Android NDK
+        if: steps.hasil.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y meson ninja-build pkg-config autoconf automake libtool \
+            bison flex gettext xz-utils bzip2 curl python3-tomli python3-packaging
+          SDKM=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -path "*bin*" | head -n 1)
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "ndk;${NDK_VERSION}"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Cache sysroot dependensi QEMU
+        if: steps.hasil.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: native-qemu/.sysroot/${{ matrix.abi }}
+          key: qemu-sysroot-${{ matrix.abi }}-${{ env.NDK_VERSION }}-${{ hashFiles('native-qemu/build-deps.sh') }}
+
+      - name: Bangun sysroot dependensi (zlib, libffi, pixman, glib, libslirp)
+        if: steps.hasil.outputs.cache-hit != 'true'
+        run: |
+          chmod +x native-qemu/build-deps.sh native-qemu/build.sh
+          ./native-qemu/build-deps.sh "${{ matrix.abi }}"
+
+      - name: Build QEMU (${{ matrix.abi }})
+        if: steps.hasil.outputs.cache-hit != 'true'
+        env:
+          SYSROOT_DEPS: ${{ github.workspace }}/native-qemu/.sysroot/${{ matrix.abi }}
+        run: |
+          if [ "${{ matrix.abi }}" = "arm64-v8a" ]; then
+            TARGETS="${{ github.event.inputs.arm64_targets || matrix.default_targets }}"
+          else
+            TARGETS="${{ matrix.default_targets }}"
+          fi
+          for t in $TARGETS; do
+            echo "== Membangun qemu-system-$t untuk ${{ matrix.abi }} =="
+            ./native-qemu/build.sh "${{ matrix.abi }}" "$t"
+          done
+
+      - name: Siapkan firmware UEFI & ROM virtio
+        if: steps.hasil.outputs.cache-hit != 'true'
+        run: |
+          T="${{ matrix.default_targets }}"
+          BIOS=$(echo native-qemu/.build/${{ matrix.abi }}-$T/qemu-*/pc-bios)
+          mkdir -p app/src/main/assets/qemu
+          bzip2 -dc "$BIOS/edk2-$T-code.fd.bz2" > "app/src/main/assets/qemu/edk2-$T-code.fd"
+          cp "$BIOS/efi-virtio.rom" app/src/main/assets/qemu/
+
+      - name: Unggah binary QEMU
+        uses: actions/upload-artifact@v4
+        with:
+          name: qemu-${{ matrix.abi }}
+          path: app/src/main/jniLibs/${{ matrix.abi }}/libqemu*.so
+          if-no-files-found: error
+
+      - name: Unggah firmware QEMU
+        uses: actions/upload-artifact@v4
+        with:
+          name: qemu-firmware-${{ matrix.abi }}
+          path: app/src/main/assets/qemu/
+          if-no-files-found: error
