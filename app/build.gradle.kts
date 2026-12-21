@@ -69,9 +69,11 @@ android {
       signingConfig = signingConfigs.getByName("debugConfig")
     }
   }
+  // Phase 4: modul Shizuku (shizuku-embedded/) dikompilasi dengan Java 21, dan javac menolak memakai
+  // kelas berversi lebih tinggi dari targetnya. Karena itu :app ikut Java 21 (CI harus memakai JDK 21).
   compileOptions {
-    sourceCompatibility = JavaVersion.VERSION_11
-    targetCompatibility = JavaVersion.VERSION_11
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
   }
   buildFeatures {
     compose = true
@@ -279,6 +281,18 @@ dependencies {
   // Phase 2: engine emulator terminal Termux (Apache-2.0, via JitPack). Hanya kelas Java
   // TerminalEmulator/TerminalBuffer yang dipakai; renderer & input ditulis sendiri di Compose.
   implementation("com.github.termux.termux-app:terminal-emulator:v0.118.0")
+  // Phase 4 (mode elevated): Shizuku yang ditanam di shizuku-embedded/. :api = kelas Shizuku,
+  // :provider = ShizukuProvider (penerima binder dari server), :shizuku-adb = klien ADB, pairing
+  // Wireless Debugging, dan starter (libshizuku.so).
+  implementation(project(":api"))
+  implementation(project(":provider"))
+  implementation(project(":shizuku-adb"))
+  // Server Shizuku dijalankan lewat app_process dengan CLASSPATH = APK aplikasi ini
+  // (libshizuku.so --apk=<base.apk>), jadi kelasnya (rikka.shizuku.server.ShizukuService,
+  // moe.shizuku.starter.ServiceStarter) HARUS ada di dalam APK. Tidak dipakai langsung dari kode :app,
+  // maka cukup runtimeOnly. Tanpa ini server mati seketika dengan ClassNotFoundException.
+  runtimeOnly(project(":server"))
+  runtimeOnly(project(":starter"))
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   // implementation(libs.okhttp)

@@ -173,7 +173,8 @@ Bagian ini sudah tersedia di kode sumber repositori:
 ### Phase 4 — Mode Elevated: Shizuku, ADB & Root (`su`/`chroot`/LXC)
 **Tujuan:** Membuka kecepatan *native syscall* dan menghapus hambatan SELinux sebatas yang diizinkan perangkat.
 
-- [ ] Integrasi **Shizuku API** resmi (`rikka.shizuku:api`) agar fluent bisa mengeksekusi perintah UID 2000 (*shell*) langsung tanpa kabel PC setelah diaktifkan lewat Wireless Debugging.
+- [x] **Shizuku ditanam langsung** di aplikasi (`shizuku-embedded/`: source upstream Shizuku + Shizuku-API, bukan dependensi Maven `rikka.shizuku:api`) agar Windows Mobile bisa mengeksekusi perintah UID 2000 (*shell*) tanpa root dan tanpa kabel PC. Server dijalankan lewat Wireless Debugging dengan pairing di dalam aplikasi (modul `:shizuku-adb`, kode pairing diketik lewat notifikasi), aplikasi berperan sebagai manager Shizuku (application id dan nama izin diganti agar tidak bentrok dengan Shizuku asli). Perintah dijalankan lewat user service (`ElevatedShellService`), dengan jalur cadangan ADB bila server mati. Ada kartu **Mode Elevated** di Pusat Izin (status, pairing, nyalakan server, "Aktifkan izin", "Matikan Phantom Process Killer", log). Build CI lolos; pairing, server aktif, "Aktifkan izin", dan "Matikan Phantom Process Killer" sudah dicoba di perangkat (rinciannya di `shizuku-embedded/README.md`). Batasan: server ikut berhenti bila Debugging nirkabel dimatikan, jadi Debugging nirkabel harus tetap menyala selama Mode Elevated dipakai; server juga perlu dijalankan ulang setelah reboot.
+- [ ] Penggunaan otomatis: mematikan Phantom Process Killer dan mengaktifkan izin sendiri saat server menyala, serta menghubungkan `PrivilegeBridge`/Linux Manager ke server. (Sekarang keduanya masih dipicu tombol di kartu Mode Elevated.)
 - [ ] **Root Backend (`su` / Magisk / KernelSU / APatch)**:
   - Eksekusi `chroot` asli dengan `mount --bind /dev /proc /sys /sdcard /data`.
   - Dukungan `unshare --mount --pid --uts --ipc` jika kernel perangkat mengizinkan namespace penuh.
@@ -273,7 +274,7 @@ Disarankan membagi pengembangan menjadi GitHub **Milestones**:
 1. `v1.1-proot-native` → Phase 0 + Phase 1 (`libproot.so` untuk `arm64-v8a` + `armeabi-v7a`, `link2symlink`, SHA-256, Phantom Process Killer guide)
 2. `v1.2-real-pty` → Phase 2 (C/C++ `forkpty` + xterm-256color + keyboard/mouse penuh)
 3. `v1.3-rust-daemon` → Phase 3 (`winmobile-daemon` + snapshot + background sessions)
-4. `v1.4-elevated-mode` → Phase 4 (Shizuku API + `su`/`chroot`/`unshare`)
+4. `v1.4-elevated-mode` → Phase 4 (Shizuku tertanam + `su`/`chroot`/`unshare`)
 5. `v2.0-gui-display` → Phase 6 + Phase 7 (X11/Wayland compositor + Turnip/Zink/VirGL + Audio AAudio + `.desktop` app integration + HDMI Desktop)
 6. `v2.5-avf-qemu` → Phase 5 (AVF/pKVM Debian/Ubuntu kernel asli + Docker + `systemd`)
 7. `v3.0-box64-wine` → Phase 8 (Box64/FEX-Emu + Wine/DXVK)

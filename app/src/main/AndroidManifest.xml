@@ -33,6 +33,19 @@
         android:name="android.permission.DUMP"
         tools:ignore="ProtectedPermissions" />
 
+    <!-- Phase 4 (mode elevated): aplikasi ini berperan sebagai "manager" server Shizuku yang ditanam.
+         Awalan ${applicationId} harus sama dengan nilai di shizuku-embedded (ServerConstants,
+         BinderSender, ServiceStarter, ShizukuProvider). MANAGER = tanda aplikasi ini adalah manager
+         (otomatis diberikan karena level signature dan dideklarasikan di sini). API_V23 dideklarasikan
+         karena manifest modul :provider meminta izin ini. -->
+    <permission
+        android:name="${applicationId}.permission.MANAGER"
+        android:protectionLevel="signature" />
+    <permission
+        android:name="${applicationId}.permission.API_V23"
+        android:protectionLevel="dangerous" />
+    <uses-permission android:name="${applicationId}.permission.MANAGER" />
+
     <!-- Play-policy compliant package visibility for all launchable apps and core system intents -->
     <queries>
         <intent>
@@ -109,6 +122,17 @@
                 android:value="Menjaga sesi Linux (PRoot) tetap hidup di latar belakang agar tidak dimatikan Android (Phantom Process Killer)" />
         </service>
 
+        <!-- Phase 4: mencari layanan pairing Debugging nirkabel dan menerima kode pairing lewat
+             notifikasi berkolom balasan, agar dialog di Pengaturan tidak tertutup. -->
+        <service
+            android:name=".service.ElevatedPairingService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Mencari layanan pairing Debugging nirkabel dan menerima kode pairing lewat notifikasi agar dialog Pengaturan tidak tertutup" />
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -118,6 +142,18 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- Phase 4: penerima binder dari server Shizuku. Server (UID shell) mencarinya lewat authority
+             <applicationId>.shizuku. exported harus true, multiprocess harus false, dan izin
+             INTERACT_ACROSS_USERS_FULL hanya dimiliki shell/server, bukan aplikasi biasa.
+             ElevatedShizukuProvider = ShizukuProvider + penanganan `sendUserService` (user service). -->
+        <provider
+            android:name=".data.ElevatedShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
     </application>
 
 </manifest>

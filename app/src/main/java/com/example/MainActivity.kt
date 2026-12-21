@@ -494,7 +494,10 @@ private fun FluentLauncherRoot(
                     onGrantAllViaRoot = { viewModel.grantAllPermissionsViaRoot() },
                     onOpenDeveloperSettings = { viewModel.openDeveloperSettings() },
                     onOpenShizuku = { viewModel.openShizukuApp() },
-                    onRefresh = { viewModel.refreshSystemSnapshot() },
+                    onRefresh = {
+                        viewModel.refreshSystemSnapshot()
+                        viewModel.showToast("Status izin diperbarui")
+                    },
                     onClose = { viewModel.closeWindow(windowType) }
                 )
                 ActiveWindow.APP_MANAGER -> AppManagerWindow(
