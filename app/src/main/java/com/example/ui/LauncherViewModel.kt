@@ -22,6 +22,7 @@ import com.example.data.LinuxKernelBridge
 import com.example.data.LinuxKernelSnapshot
 import com.example.data.LinuxRootfsManager
 import com.example.data.PhantomProcessGuard
+import com.example.data.ElevatedModeManager
 import com.example.data.PrivilegeBridge
 import com.example.data.PrivilegeBridgeState
 import com.example.data.RootfsEnvironmentState
@@ -569,7 +570,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val cwd = if (distro == LinuxDistro.ANDROID_SH) _uiState.value.terminalCwd else "/root"
         _uiState.update { it.copy(terminalRunning = true) }
         viewModelScope.launch {
-            val res = if (distro == LinuxDistro.ANDROID_SH) {
+            // "elevated <perintah>" di Android /sh dijalankan lewat server Shizuku (UID shell).
+            val res = if (distro == LinuxDistro.ANDROID_SH && cmd.startsWith("elevated ")) {
+                runElevatedCommand(cmd.removePrefix("elevated ").trim(), cwd)
+            } else if (distro == LinuxDistro.ANDROID_SH) {
                 kernelBridge.executeCommand(cmd, cwd)
             } else {
                 rootfsManager.executeInDistro(distro, cmd)
@@ -600,6 +604,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 }
             }
         }
+    }
+
+    private suspend fun runElevatedCommand(command: String, cwd: String): LinuxKernelBridge.CommandResult {
+        val manager = ElevatedModeManager(getApplication())
+        return manager.runViaServer(command).fold(
+            onSuccess = {
+                LinuxKernelBridge.CommandResult(cwd = cwd, output = it.output, exitCode = it.exitCode, isError = it.exitCode != 0)
+            },
+            onFailure = {
+                LinuxKernelBridge.CommandResult(cwd = cwd, output = manager.describe(it), exitCode = 1, isError = true)
+            }
+        )
     }
 
     fun selectTerminalDistro(distro: LinuxDistro) {
@@ -747,7 +763,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun removeDistro(distro: LinuxDistro) {
         viewModelScope.launch {
-            rootfsManager.removeDistro(distro)
+            if (!rootfsManager.removeDistro(distro)) {
+                showToast("${distro.displayName} tidak dihapus. Bila masih ada mount, mulai ulang perangkat lalu coba lagi.")
+                return@launch
+            }
             val updated = rootfsManager.inspectEnvironment()
             _uiState.update { state ->
                 state.copy(
