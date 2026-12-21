@@ -29,11 +29,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Pakai hasil QEMU tersimpan bila native-qemu tidak berubah
+        id: hasil
+        uses: actions/cache@v4
+        with:
+          path: |
+            app/src/main/jniLibs/${{ matrix.abi }}/libqemu*.so
+            app/src/main/assets/qemu
+          key: qemu-out-${{ matrix.abi }}-${{ env.NDK_VERSION }}-${{ github.event.inputs.arm64_targets }}-${{ hashFiles('native-qemu/**', '.github/workflows/native-qemu.yml') }}
+
       - uses: actions/setup-python@v5
+        if: steps.hasil.outputs.cache-hit != 'true'
         with:
           python-version: "3.11"
 
       - name: Pasang alat host & Android NDK
+        if: steps.hasil.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y meson ninja-build pkg-config autoconf automake libtool \
@@ -44,17 +55,20 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
 
       - name: Cache sysroot dependensi QEMU
+        if: steps.hasil.outputs.cache-hit != 'true'
         uses: actions/cache@v4
         with:
           path: native-qemu/.sysroot/${{ matrix.abi }}
           key: qemu-sysroot-${{ matrix.abi }}-${{ env.NDK_VERSION }}-${{ hashFiles('native-qemu/build-deps.sh') }}
 
       - name: Bangun sysroot dependensi (zlib, libffi, pixman, glib, libslirp)
+        if: steps.hasil.outputs.cache-hit != 'true'
         run: |
           chmod +x native-qemu/build-deps.sh native-qemu/build.sh
           ./native-qemu/build-deps.sh "${{ matrix.abi }}"
 
       - name: Build QEMU (${{ matrix.abi }})
+        if: steps.hasil.outputs.cache-hit != 'true'
         env:
           SYSROOT_DEPS: ${{ github.workspace }}/native-qemu/.sysroot/${{ matrix.abi }}
         run: |
@@ -69,6 +83,7 @@ jobs:
           done
 
       - name: Siapkan firmware UEFI & ROM virtio
+        if: steps.hasil.outputs.cache-hit != 'true'
         run: |
           T="${{ matrix.default_targets }}"
           BIOS=$(echo native-qemu/.build/${{ matrix.abi }}-$T/qemu-*/pc-bios)
