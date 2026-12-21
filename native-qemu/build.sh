@@ -86,6 +86,14 @@ if [ ! -d "qemu-${QEMU_VERSION}" ]; then
   fi
 fi
 
+# Bionic mendefinisikan st_atime_nsec dkk. sebagai makro, sehingga bentrok dengan
+# nama field struct 9p (folder bersama). Ganti nama field-nya.
+(
+  cd "qemu-${QEMU_VERSION}"
+  sed -i -E 's/\bst_([amc])time_nsec\b/p9_\1time_nsec/g' \
+    fsdev/9p-marshal.h fsdev/9p-iov-marshal.c hw/9pfs/9p.c
+)
+
 cat > cross.txt <<EOF
 [binaries]
 c = '$TC/${TRIPLE}${API}-clang'
@@ -126,7 +134,7 @@ export PKG_CONFIG="$WORK/pkg-config-static"
 # configure QEMU butuh modul distlib
 python3 -c 'import distlib.version' 2>/dev/null || python3 -m pip install distlib
 
-# vhost-user/VDUSE/D-Bus display/virtfs(9p) dimatikan: tidak dipakai aplikasi dan gagal dibangun untuk Android
+# vhost-user/VDUSE/D-Bus display dimatikan: tidak dipakai aplikasi dan gagal dibangun untuk Android
 ../qemu-"${QEMU_VERSION}"/configure \
   --cross-prefix="${TRIPLE}-" \
   --target-list="${TARGET_ARCH}-softmmu" \
@@ -143,7 +151,7 @@ python3 -c 'import distlib.version' 2>/dev/null || python3 -m pip install distli
   --disable-libvduse \
   --disable-vduse-blk-export \
   --disable-dbus-display \
-  --disable-virtfs
+  --enable-virtfs
 
 ninja -j"$(nproc)" "qemu-system-${TARGET_ARCH}" qemu-img
 
