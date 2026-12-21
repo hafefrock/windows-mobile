@@ -17,9 +17,18 @@ import rikka.shizuku.ShizukuProvider
  * binder server supaya proses user service mati bersama server.
  *
  * Authority dan atribut provider di manifest tidak berubah (exported=true, multiprocess=false, izin
- * INTERACT_ACROSS_USERS_FULL yang hanya dimiliki shell/server). Belum diuji di perangkat.
+ * INTERACT_ACROSS_USERS_FULL yang hanya dimiliki shell/server).
+ *
+ * Provider dibuat saat proses aplikasi dibuat, jadi `onCreate` dipakai untuk memasang penerapan otomatis
+ * ([ElevatedAutoApply]) yang jalan begitu server menyala, walaupun UI tidak dibuka.
  */
 class ElevatedShizukuProvider : ShizukuProvider() {
+
+    override fun onCreate(): Boolean {
+        val created = super.onCreate()
+        context?.let { ElevatedAutoApply.install(it) }
+        return created
+    }
 
     @SuppressLint("RestrictedApi")
     @Suppress("DEPRECATION")
