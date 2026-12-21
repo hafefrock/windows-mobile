@@ -88,6 +88,8 @@ fun VmProfileDialog(
     var sshPortText by remember { mutableStateOf((initial?.sshHostPort ?: 2222).toString()) }
     var sshUser by remember { mutableStateOf(initial?.sshUser ?: "ubuntu") }
     var extraArgs by remember { mutableStateOf(initial?.extraArgs.orEmpty()) }
+    var sharedFolderPath by remember { mutableStateOf(initial?.sharedFolderPath.orEmpty()) }
+    var sharedFolderTag by remember { mutableStateOf(initial?.sharedFolderTag ?: "hostshare") }
 
     val roundedRamMb = ((ramSlider / 128f).roundToInt() * 128).coerceIn(256, safeMaxRam)
     val parsedSshPort = sshPortText.toIntOrNull()?.coerceIn(1, 65535) ?: 0
@@ -107,7 +109,9 @@ fun VmProfileDialog(
         sshHostPort = parsedSshPort,
         sshUser = sshUser.trim().ifBlank { "ubuntu" },
         extraForwards = initial?.extraForwards.orEmpty(),
-        extraArgs = extraArgs.trim()
+        extraArgs = extraArgs.trim(),
+        sharedFolderPath = sharedFolderPath.trim(),
+        sharedFolderTag = VirtualizationManager.sanitizeMountTag(sharedFolderTag)
     )
 
     val previewCmd = remember(draftProfile, env.qemuBinaries, env.devKvmAccessible) {
@@ -289,6 +293,33 @@ fun VmProfileDialog(
                         label = { Text("User SSH") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
+                    )
+                }
+
+                OutlinedTextField(
+                    value = sharedFolderPath,
+                    onValueChange = { sharedFolderPath = it },
+                    label = { Text("Folder bersama HP (opsional)") },
+                    placeholder = { Text("/sdcard/Download") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("vm_shared_folder_input")
+                )
+                if (sharedFolderPath.isNotBlank()) {
+                    OutlinedTextField(
+                        value = sharedFolderTag,
+                        onValueChange = { sharedFolderTag = it },
+                        label = { Text("Nama mount 9p") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = "Di dalam VM: mount -t 9p -o trans=virtio,version=9p2000.L " +
+                            "${VirtualizationManager.sanitizeMountTag(sharedFolderTag)} /mnt/hp",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 10.sp,
+                        color = tokens.inkSecondary
                     )
                 }
 
