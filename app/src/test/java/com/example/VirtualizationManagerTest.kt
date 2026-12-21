@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.data.DiskImageFormat
+import com.example.data.SharedFolderConfig
 import com.example.data.SshBridgeConfig
 import com.example.data.VirtualizationManager
 import com.example.data.VmAccel
@@ -86,15 +87,36 @@ class VirtualizationManagerTest {
     fun buildQemuCommandAddsVirtfsOnlyWhenSharedFolderSet() {
         val base = VmProfile(id = "p3", name = "Share VM")
         assertFalse(VirtualizationManager.buildQemuCommand(base).contains("-virtfs"))
+        assertFalse(
+            VirtualizationManager.buildQemuCommand(base, sharedFolder = SharedFolderConfig())
+                .contains("-virtfs")
+        )
 
-        val shared = base.copy(sharedFolderPath = "/sdcard/My,Files", sharedFolderTag = "my share!")
-        val cmd = VirtualizationManager.buildQemuCommand(shared)
+        val shared = SharedFolderConfig(path = "/sdcard/My,Files", tag = "my share!")
+        val cmd = VirtualizationManager.buildQemuCommand(base, sharedFolder = shared)
         val idx = cmd.indexOf("-virtfs")
         assertTrue(idx >= 0)
         assertEquals(
             "local,path=/sdcard/My,,Files,mount_tag=myshare,security_model=none,id=fs0",
             cmd[idx + 1]
         )
+    }
+
+    @Test
+    fun sharedFolderIsGlobalAndAppliesToEveryProfile() {
+        val shared = SharedFolderConfig(path = "/sdcard/Download", tag = "hostshare")
+        val first = VmProfile(id = "a", name = "VM A")
+        val second = VmProfile(id = "b", name = "VM B", arch = VmArch.ARM)
+
+        listOf(first, second).forEach { profile ->
+            val cmd = VirtualizationManager.buildQemuCommand(profile, sharedFolder = shared)
+            val idx = cmd.indexOf("-virtfs")
+            assertTrue(idx >= 0)
+            assertEquals(
+                "local,path=/sdcard/Download,mount_tag=hostshare,security_model=none,id=fs0",
+                cmd[idx + 1]
+            )
+        }
     }
 
     @Test
