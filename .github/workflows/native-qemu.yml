@@ -36,7 +36,7 @@ jobs:
           path: |
             app/src/main/jniLibs/${{ matrix.abi }}/libqemu*.so
             app/src/main/assets/qemu
-          key: qemu-out-${{ matrix.abi }}-${{ env.NDK_VERSION }}-${{ github.event.inputs.arm64_targets }}-${{ hashFiles('native-qemu/**', '.github/workflows/native-qemu.yml') }}
+          key: qemu-out-${{ matrix.abi }}-${{ env.NDK_VERSION }}-${{ github.event.inputs.arm64_targets }}-${{ hashFiles('native-qemu/*.sh', '.github/workflows/native-qemu.yml') }}
 
       - uses: actions/setup-python@v5
         if: steps.hasil.outputs.cache-hit != 'true'
