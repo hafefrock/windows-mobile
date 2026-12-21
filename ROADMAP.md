@@ -174,12 +174,12 @@ Bagian ini sudah tersedia di kode sumber repositori:
 **Tujuan:** Membuka kecepatan *native syscall* dan menghapus hambatan SELinux sebatas yang diizinkan perangkat.
 
 - [x] **Shizuku ditanam langsung** di aplikasi (`shizuku-embedded/`: source upstream Shizuku + Shizuku-API, bukan dependensi Maven `rikka.shizuku:api`) agar Windows Mobile bisa mengeksekusi perintah UID 2000 (*shell*) tanpa root dan tanpa kabel PC. Server dijalankan lewat Wireless Debugging dengan pairing di dalam aplikasi (modul `:shizuku-adb`, kode pairing diketik lewat notifikasi), aplikasi berperan sebagai manager Shizuku (application id dan nama izin diganti agar tidak bentrok dengan Shizuku asli). Perintah dijalankan lewat user service (`ElevatedShellService`), dengan jalur cadangan ADB bila server mati. Ada kartu **Mode Elevated** di Pusat Izin (status, pairing, nyalakan server, "Aktifkan izin", "Matikan Phantom Process Killer", log). Build CI lolos; pairing, server aktif, "Aktifkan izin", dan "Matikan Phantom Process Killer" sudah dicoba di perangkat (rinciannya di `shizuku-embedded/README.md`). Batasan: server ikut berhenti bila Debugging nirkabel dimatikan, jadi Debugging nirkabel harus tetap menyala selama Mode Elevated dipakai; server juga perlu dijalankan ulang setelah reboot.
-- [ ] Penggunaan otomatis (kode selesai, **belum diuji di perangkat**): izin dan Phantom Process Killer diterapkan saat server menyala (`ElevatedAutoApply`); Linux Manager menampilkan status server; `elevated <perintah>` di terminal Android /sh berjalan lewat server.
-- [ ] **Root Backend (`su` / Magisk / KernelSU / APatch)** (**belum diuji di perangkat ber-root**):
+- [x] Penggunaan otomatis: izin dan Phantom Process Killer diterapkan saat server menyala (`ElevatedAutoApply`); Linux Manager menampilkan status server; `elevated <perintah>` di terminal Android /sh berjalan lewat server.
+- [x] **Root Backend (`su` / Magisk / KernelSU / APatch)**:
   - [x] `chroot` dengan bind `/dev`, `/proc`, `/sys`, dan `/sdcard` (`/data` sengaja tidak di-bind demi keamanan data).
   - [x] `unshare --mount --pid --uts --ipc` bila kernel mengizinkan, dengan cadangan bertahap; rootfs yang masih punya mount tidak bisa dihapus.
-  - [ ] Manajemen **LXC / container** (butuh kernel custom).
-  - [ ] UI **`iptables` / jaringan penuh** dan akses USB (`/dev/bus/usb` sudah ikut lewat bind `/dev`).
+  - [x] Manajemen **LXC** di kartu Alat Root: daftar, mulai, hentikan container (butuh kernel custom dan paket `lxc`).
+  - [x] Alat Root: lihat aturan **`iptables`** (hanya baca) dan daftar perangkat USB (`/dev/bus/usb`).
 
 ---
 
@@ -259,7 +259,10 @@ Bagian ini sudah tersedia di kode sumber repositori:
 
 **Uji Phase 3–8 (dikerjakan setelah fiturnya selesai dibangun):**
 - [ ] Phase 3: `winmobile-daemon` di perangkat nyata (jalan dari `nativeLibraryDir`, unduh HTTPS resume + SHA-256, ekstrak `.tar.xz` rootfs sungguhan, pasang distro lewat daemon (dan jalur cadangan Kotlin bila daemon tidak ada), snapshot/restore Ubuntu/Alpine, tab Proses/Sesi di Manajer Tugas (`ps`/`kill`), sesi latar belakang bertahan saat jendela ditutup).
-- [ ] Phase 4: mode elevated (Shizuku, ADB, `su`/`chroot`).
+- [ ] Phase 4, penerapan otomatis: saat server menyala, izin aktif dan Phantom Process Killer mati tanpa menekan tombol; sakelarnya bisa dimatikan.
+- [ ] Phase 4, server: `elevated id` di terminal Android /sh menampilkan `uid=2000(shell)`; baris "Server elevated" di Linux Manager sesuai keadaan.
+- [ ] Phase 4, root: perintah distro berjalan lewat `chroot` dengan `unshare`; tidak ada mount tersisa; hapus distro tidak menyentuh `/sdcard`.
+- [ ] Phase 4, Alat Root: daftar/mulai/hentikan LXC, tampilan `iptables`, dan daftar USB.
 - [ ] Phase 5: AVF/pKVM dan QEMU (butuh perangkat 64-bit yang mendukung).
 - [ ] Phase 6: display server Linux GUI dan akselerasi GPU.
 - [ ] Phase 7: audio, kamera, USB, jaringan, dan integrasi desktop.
