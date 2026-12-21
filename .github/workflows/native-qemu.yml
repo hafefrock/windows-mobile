@@ -1,25 +1,14 @@
 name: Native QEMU
 
+# Dipanggil oleh android-build.yml; bisa juga dijalankan manual.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "native-qemu/**"
-      - ".github/workflows/native-qemu.yml"
-  pull_request:
-    paths:
-      - "native-qemu/**"
-      - ".github/workflows/native-qemu.yml"
+  workflow_call:
   workflow_dispatch:
     inputs:
       arm64_targets:
         description: "Target QEMU untuk arm64-v8a (pisahkan spasi: aarch64 x86_64)"
         required: false
         default: "aarch64"
-
-concurrency:
-  group: native-qemu-${{ github.ref }}
-  cancel-in-progress: true
 
 env:
   NDK_VERSION: 27.2.12479018
@@ -48,7 +37,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y meson ninja-build pkg-config autoconf automake libtool \
-            bison flex gettext xz-utils curl python3-tomli python3-packaging
+            bison flex gettext xz-utils bzip2 curl python3-tomli python3-packaging
           SDKM=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -path "*bin*" | head -n 1)
           yes | "$SDKM" --licenses > /dev/null || true
           "$SDKM" "ndk;${NDK_VERSION}"
@@ -79,9 +68,24 @@ jobs:
             ./native-qemu/build.sh "${{ matrix.abi }}" "$t"
           done
 
+      - name: Siapkan firmware UEFI & ROM virtio
+        run: |
+          T="${{ matrix.default_targets }}"
+          BIOS=$(echo native-qemu/.build/${{ matrix.abi }}-$T/qemu-*/pc-bios)
+          mkdir -p app/src/main/assets/qemu
+          bzip2 -dc "$BIOS/edk2-$T-code.fd.bz2" > "app/src/main/assets/qemu/edk2-$T-code.fd"
+          cp "$BIOS/efi-virtio.rom" app/src/main/assets/qemu/
+
       - name: Unggah binary QEMU
         uses: actions/upload-artifact@v4
         with:
           name: qemu-${{ matrix.abi }}
           path: app/src/main/jniLibs/${{ matrix.abi }}/libqemu*.so
+          if-no-files-found: error
+
+      - name: Unggah firmware QEMU
+        uses: actions/upload-artifact@v4
+        with:
+          name: qemu-firmware-${{ matrix.abi }}
+          path: app/src/main/assets/qemu/
           if-no-files-found: error
