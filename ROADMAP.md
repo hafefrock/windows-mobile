@@ -259,7 +259,7 @@ Bagian ini sudah tersedia di kode sumber repositori:
 
 **Uji Phase 3–8 (dikerjakan setelah fiturnya selesai dibangun):**
 - [ ] Phase 3: `winmobile-daemon` di perangkat nyata (jalan dari `nativeLibraryDir`, unduh HTTPS resume + SHA-256, ekstrak `.tar.xz` rootfs sungguhan, pasang distro lewat daemon (dan jalur cadangan Kotlin bila daemon tidak ada), snapshot/restore Ubuntu/Alpine, tab Proses/Sesi di Manajer Tugas (`ps`/`kill`), sesi latar belakang bertahan saat jendela ditutup).
-- [ ] Phase 4: mode elevated (Shizuku tertanam, ADB, `su`/`chroot`). Bagian Shizuku tertanam sudah dicoba di perangkat (pairing, server aktif, "Aktifkan izin", "Matikan Phantom Process Killer; lihat `shizuku-embedded/README.md`), tetapi uji lengkap di matriks perangkat di atas dan jalur root belum.
+- [ ] Phase 4: mode elevated (Shizuku, ADB, `su`/`chroot`).
 - [ ] Phase 5: AVF/pKVM dan QEMU (butuh perangkat 64-bit yang mendukung).
 - [ ] Phase 6: display server Linux GUI dan akselerasi GPU.
 - [ ] Phase 7: audio, kamera, USB, jaringan, dan integrasi desktop.
