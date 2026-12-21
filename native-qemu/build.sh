@@ -123,6 +123,9 @@ printf '#!/bin/sh\nexec pkg-config --static "$@"\n' > "$WORK/pkg-config-static"
 chmod +x "$WORK/pkg-config-static"
 export PKG_CONFIG="$WORK/pkg-config-static"
 
+# configure QEMU butuh modul distlib
+python3 -c 'import distlib.version' 2>/dev/null || python3 -m pip install distlib
+
 ../qemu-"${QEMU_VERSION}"/configure \
   --cross-prefix="${TRIPLE}-" \
   --target-list="${TARGET_ARCH}-softmmu" \
