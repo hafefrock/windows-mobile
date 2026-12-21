@@ -83,6 +83,28 @@ class VirtualizationManagerTest {
     }
 
     @Test
+    fun buildQemuCommandAddsVirtfsOnlyWhenSharedFolderSet() {
+        val base = VmProfile(id = "p3", name = "Share VM")
+        assertFalse(VirtualizationManager.buildQemuCommand(base).contains("-virtfs"))
+
+        val shared = base.copy(sharedFolderPath = "/sdcard/My,Files", sharedFolderTag = "my share!")
+        val cmd = VirtualizationManager.buildQemuCommand(shared)
+        val idx = cmd.indexOf("-virtfs")
+        assertTrue(idx >= 0)
+        assertEquals(
+            "local,path=/sdcard/My,,Files,mount_tag=myshare,security_model=none,id=fs0",
+            cmd[idx + 1]
+        )
+    }
+
+    @Test
+    fun sanitizeMountTagLimitsLengthAndCharacters() {
+        assertEquals("hostshare", VirtualizationManager.sanitizeMountTag("!!!"))
+        assertEquals(31, VirtualizationManager.sanitizeMountTag("a".repeat(50)).length)
+        assertEquals("my_share-1", VirtualizationManager.sanitizeMountTag("my_share-1"))
+    }
+
+    @Test
     fun sshAndSftpCommandsSanitizeFields() {
         val cfg = SshBridgeConfig(host = "127.0.0.1; rm -rf /", port = 2222, user = "droid$(id)")
         assertEquals("ssh -p 2222 droidid@127.0.0.1rm-rf", VirtualizationManager.buildSshCommand(cfg))

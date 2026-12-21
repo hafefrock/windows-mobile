@@ -505,6 +505,14 @@ class VirtualizationManager(private val context: Context) {
             args += listOf("-netdev", netdev)
             args += listOf("-device", "virtio-net-pci,netdev=net0")
 
+            if (profile.sharedFolderPath.isNotBlank()) {
+                // Koma pada nilai opsi QEMU harus digandakan. security_model=none: aplikasi tidak
+                // berjalan sebagai root sehingga mapped/passthrough tidak bisa mengubah kepemilikan.
+                val sharedPath = profile.sharedFolderPath.trim().replace(",", ",,")
+                val tag = sanitizeMountTag(profile.sharedFolderTag)
+                args += listOf("-virtfs", "local,path=$sharedPath,mount_tag=$tag,security_model=none,id=fs0")
+            }
+
             when (profile.displayMode) {
                 VmDisplayMode.SERIAL_NOGRAPHIC -> {
                     args += "-nographic"
@@ -520,6 +528,12 @@ class VirtualizationManager(private val context: Context) {
             }
             return args
         }
+
+        /** mount_tag 9p maksimal 31 byte; sisakan huruf, angka, '_' dan '-'. */
+        fun sanitizeMountTag(raw: String): String =
+            raw.filter { it.isLetterOrDigit() && it.code < 128 || it == '_' || it == '-' }
+                .take(31)
+                .ifEmpty { "hostshare" }
 
         fun buildQemuShellLine(
             profile: VmProfile,
@@ -571,6 +585,8 @@ class VirtualizationManager(private val context: Context) {
                 .put("sshUser", p.sshUser)
                 .put("extraForwards", fwArr)
                 .put("extraArgs", p.extraArgs)
+                .put("sharedFolderPath", p.sharedFolderPath)
+                .put("sharedFolderTag", p.sharedFolderTag)
         }
 
         internal fun jsonToProfile(o: JSONObject): VmProfile {
@@ -596,7 +612,9 @@ class VirtualizationManager(private val context: Context) {
                 sshHostPort = o.optInt("sshHostPort", 2222).coerceIn(0, 65535),
                 sshUser = o.optString("sshUser", "ubuntu").ifBlank { "ubuntu" },
                 extraForwards = forwards,
-                extraArgs = o.optString("extraArgs", "")
+                extraArgs = o.optString("extraArgs", ""),
+                sharedFolderPath = o.optString("sharedFolderPath", ""),
+                sharedFolderTag = sanitizeMountTag(o.optString("sharedFolderTag", "hostshare"))
             )
         }
     }
