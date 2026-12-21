@@ -43,6 +43,7 @@ STRIP="$TC/llvm-strip"
 ZLIB_VER="1.3.1"
 FFI_VER="3.4.6"
 PIXMAN_VER="0.43.4"
+ICONV_VER="1.17"
 GLIB_VER="2.80.5"
 SLIRP_VER="4.8.0"
 
@@ -135,9 +136,25 @@ if [ ! -f "$PREFIX/lib/pkgconfig/pixman-1.pc" ]; then
   rm -rf pixman-src && mkdir -p pixman-src && tar xzf pixman.tar.gz --strip-components=1 -C pixman-src
   cd pixman-src
   meson setup build --cross-file "$CROSS_FILE" --prefix="$PREFIX" \
-    --default-library=static -Dtests=disabled -Ddemos=disabled -Dgtk=disabled
+    --default-library=static -Dtests=disabled -Ddemos=disabled -Dgtk=disabled \
+    -Dcpu-features-path="$ANDROID_NDK_HOME/sources/android/cpufeatures"
   ninja -C build -j"$(nproc)"
   ninja -C build install
+fi
+
+# libiconv (bionic baru punya iconv sejak API 28, dibutuhkan glib)
+cd "$WORK"
+if [ ! -f "$PREFIX/lib/libiconv.a" ]; then
+  echo "== Membangun libiconv ${ICONV_VER} =="
+  fetch libiconv.tar.gz \
+    "https://ftp.gnu.org/pub/gnu/libiconv/libiconv-${ICONV_VER}.tar.gz" \
+    "https://ftpmirror.gnu.org/libiconv/libiconv-${ICONV_VER}.tar.gz"
+  rm -rf "libiconv-${ICONV_VER}" && tar xzf libiconv.tar.gz
+  cd "libiconv-${ICONV_VER}"
+  CC="$CC" AR="$AR" RANLIB="$RANLIB" STRIP="$STRIP" CFLAGS="$CFLAGS" LDFLAGS="$LDFLAGS" \
+    ./configure --host="$TRIPLE" --prefix="$PREFIX" --enable-static --disable-shared
+  make -j"$(nproc)"
+  make install
 fi
 
 # 4. glib (minimal)
