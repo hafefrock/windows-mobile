@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -63,6 +64,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AvfEnvironmentState
+import com.example.data.SharedFolderConfig
+import com.example.data.SpecialPermissionType
+import com.example.data.SpecialPermissionsManager
 import com.example.data.SshBridgeConfig
 import com.example.data.SystemIntegrationHelper
 import com.example.data.TcpProbeResult
@@ -78,6 +82,7 @@ import com.example.ui.theme.FluentWarning
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalFluentTokens
 import kotlinx.coroutines.launch
+import java.io.File
 
 /**
  * Kartu Phase 5 di Linux Manager: Virtualisasi Kernel Asli (AVF/pKVM + Jembatan SSH/vsock)
@@ -95,6 +100,7 @@ fun VirtualizationCard(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val manager = remember(context) { VirtualizationManager(context.applicationContext) }
+    val permissions = remember(context) { SpecialPermissionsManager(context.applicationContext) }
 
     var env by remember { mutableStateOf(AvfEnvironmentState()) }
     var images by remember { mutableStateOf<List<VmDiskImage>>(emptyList()) }
@@ -104,6 +110,10 @@ fun VirtualizationCard(
     var sshUser by remember { mutableStateOf("droid") }
     var sshProbe by remember { mutableStateOf<TcpProbeResult?>(null) }
     var sshProbing by remember { mutableStateOf(false) }
+    // Folder bersama 9p global: yang tersimpan (dipakai perintah QEMU) dan isian yang sedang diketik.
+    var savedSharedFolder by remember { mutableStateOf(SharedFolderConfig()) }
+    var sharedFolderPathText by remember { mutableStateOf("") }
+    var sharedFolderTagText by remember { mutableStateOf("hostshare") }
 
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = AVF/SSH, 1 = QEMU
     var showProfileDialog by remember { mutableStateOf(false) }
@@ -130,6 +140,10 @@ fun VirtualizationCard(
         sshHost = savedSsh.host
         sshPortText = savedSsh.port.toString()
         sshUser = savedSsh.user
+        val savedShare = manager.loadSharedFolderConfig()
+        savedSharedFolder = savedShare
+        sharedFolderPathText = savedShare.path
+        sharedFolderTagText = savedShare.tag
     }
 
     DisposableEffect(manager) {
@@ -278,6 +292,32 @@ fun VirtualizationCard(
                     runStates = runStates,
                     confirmDeleteImage = confirmDeleteImage,
                     confirmDeleteProfile = confirmDeleteProfile,
+                    savedSharedFolder = savedSharedFolder,
+                    sharedFolderPathText = sharedFolderPathText,
+                    sharedFolderTagText = sharedFolderTagText,
+                    allFilesGranted = permissions.isAllFilesGranted(),
+                    sharedFolderNeedsAllFiles = pathNeedsAllFilesAccess(sharedFolderPathText, context),
+                    onSharedFolderPathChange = { sharedFolderPathText = it },
+                    onSharedFolderTagChange = { sharedFolderTagText = it },
+                    onSaveSharedFolder = {
+                        val cfg = SharedFolderConfig(
+                            path = sharedFolderPathText.trim(),
+                            tag = VirtualizationManager.sanitizeMountTag(sharedFolderTagText)
+                        )
+                        scope.launch {
+                            manager.saveSharedFolderConfig(cfg)
+                            savedSharedFolder = cfg
+                            sharedFolderPathText = cfg.path
+                            sharedFolderTagText = cfg.tag
+                            setStatus(
+                                if (cfg.enabled) "Folder bersama disimpan (berlaku untuk semua VM)."
+                                else "Folder bersama dinonaktifkan."
+                            )
+                        }
+                    },
+                    onRequestAllFiles = {
+                        permissions.openPermissionScreen(SpecialPermissionType.ALL_FILES)
+                    },
                     onImportImage = { imagePicker.launch(arrayOf("*/*")) },
                     onOpenCreateImage = { showCreateImageDialog = true },
                     onExploreImages = { onExploreFolder(manager.imagesDir.absolutePath) },
@@ -329,12 +369,18 @@ fun VirtualizationCard(
                     },
                     onCopyCommand = { profile ->
                         val bin = env.qemuBinaries[profile.arch]?.path
-                        onCopyText(VirtualizationManager.buildQemuShellLine(profile, bin, env.devKvmAccessible))
+                        onCopyText(
+                            VirtualizationManager.buildQemuShellLine(
+                                profile, bin, env.devKvmAccessible, savedSharedFolder
+                            )
+                        )
                     },
                     onRunInTerminal = { profile ->
                         val bin = env.qemuBinaries[profile.arch]?.path
                         onOpenTerminalCommand(
-                            VirtualizationManager.buildQemuShellLine(profile, bin, env.devKvmAccessible)
+                            VirtualizationManager.buildQemuShellLine(
+                                profile, bin, env.devKvmAccessible, savedSharedFolder
+                            )
                         )
                     },
                     onStartVm = { profile ->
@@ -347,6 +393,7 @@ fun VirtualizationCard(
                                 profile = profile,
                                 binaryPath = binInfo.path,
                                 kvmAccessible = env.devKvmAccessible,
+                                sharedFolder = savedSharedFolder,
                                 onStarted = { pid ->
                                     runStates = runStates + (
                                         profile.id to VmRuntimeState(
@@ -399,6 +446,7 @@ fun VirtualizationCard(
             initial = editingProfile,
             env = env,
             images = images,
+            sharedFolder = savedSharedFolder,
             onDismiss = { showProfileDialog = false },
             onSave = { saved ->
                 showProfileDialog = false
@@ -633,6 +681,15 @@ private fun QemuSection(
     runStates: Map<String, VmRuntimeState>,
     confirmDeleteImage: String?,
     confirmDeleteProfile: String?,
+    savedSharedFolder: SharedFolderConfig,
+    sharedFolderPathText: String,
+    sharedFolderTagText: String,
+    allFilesGranted: Boolean,
+    sharedFolderNeedsAllFiles: Boolean,
+    onSharedFolderPathChange: (String) -> Unit,
+    onSharedFolderTagChange: (String) -> Unit,
+    onSaveSharedFolder: () -> Unit,
+    onRequestAllFiles: () -> Unit,
     onImportImage: () -> Unit,
     onOpenCreateImage: () -> Unit,
     onExploreImages: () -> Unit,
@@ -767,6 +824,20 @@ private fun QemuSection(
                 }
             }
         }
+
+        HorizontalDivider(color = tokens.cardBorder)
+
+        SharedFolderSection(
+            saved = savedSharedFolder,
+            pathText = sharedFolderPathText,
+            tagText = sharedFolderTagText,
+            allFilesGranted = allFilesGranted,
+            needsAllFiles = sharedFolderNeedsAllFiles,
+            onPathChange = onSharedFolderPathChange,
+            onTagChange = onSharedFolderTagChange,
+            onSave = onSaveSharedFolder,
+            onRequestAllFiles = onRequestAllFiles
+        )
 
         HorizontalDivider(color = tokens.cardBorder)
 
@@ -912,6 +983,109 @@ private fun QemuSection(
             }
         }
         Spacer(Modifier.height(2.dp))
+    }
+}
+
+/** True bila [path] berada di luar penyimpanan milik aplikasi sehingga butuh izin Akses Semua File. */
+private fun pathNeedsAllFilesAccess(path: String, context: Context): Boolean {
+    val trimmed = path.trim()
+    if (trimmed.isEmpty()) return false
+    val canonical = runCatching { File(trimmed).canonicalPath }.getOrDefault(trimmed)
+    val appRoots = buildList {
+        context.filesDir.parentFile?.canonicalPath?.let { add(it) }
+        context.getExternalFilesDirs(null).filterNotNull().forEach { dir ->
+            dir.parentFile?.canonicalPath?.let { add(it) }
+        }
+    }
+    return appRoots.none { root -> canonical == root || canonical.startsWith("$root/") }
+}
+
+@Composable
+private fun SharedFolderSection(
+    saved: SharedFolderConfig,
+    pathText: String,
+    tagText: String,
+    allFilesGranted: Boolean,
+    needsAllFiles: Boolean,
+    onPathChange: (String) -> Unit,
+    onTagChange: (String) -> Unit,
+    onSave: () -> Unit,
+    onRequestAllFiles: () -> Unit
+) {
+    val tokens = LocalFluentTokens.current
+    val draft = SharedFolderConfig(
+        path = pathText.trim(),
+        tag = VirtualizationManager.sanitizeMountTag(tagText)
+    )
+    val dirty = draft != saved
+    val folderMissing = draft.enabled && !(File(draft.path).isDirectory)
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "Folder Bersama HP (semua VM)",
+            style = MaterialTheme.typography.labelLarge,
+            color = tokens.inkPrimary
+        )
+        Text(
+            text = "Satu folder dibagikan ke semua VM lewat 9p (-virtfs). Kosongkan untuk menonaktifkan.",
+            style = MaterialTheme.typography.bodySmall,
+            color = tokens.inkSecondary
+        )
+        OutlinedTextField(
+            value = pathText,
+            onValueChange = onPathChange,
+            label = { Text("Folder di HP") },
+            placeholder = { Text("/sdcard/Download") },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("vm_shared_folder_input")
+        )
+        if (pathText.isNotBlank()) {
+            OutlinedTextField(
+                value = tagText,
+                onValueChange = onTagChange,
+                label = { Text("Nama mount 9p") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                text = "Di dalam VM: mount -t 9p -o trans=virtio,version=9p2000.L ${draft.tag} /mnt/hp",
+                fontFamily = JetBrainsMonoFontFamily,
+                fontSize = 10.sp,
+                color = tokens.inkSecondary
+            )
+            if (needsAllFiles && !allFilesGranted) {
+                Text(
+                    text = "Folder ini di luar penyimpanan aplikasi, jadi QEMU butuh izin Akses Semua File. " +
+                        "Setelah memberi izin, kembali ke sini; bila peringatan masih tampil, ketuk ikon segarkan.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = FluentWarning
+                )
+                OutlinedButton(
+                    onClick = onRequestAllFiles,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.testTag("vm_shared_folder_grant_button")
+                ) {
+                    Text("Beri akses semua file")
+                }
+            }
+            if (folderMissing) {
+                Text(
+                    text = "Folder tidak ditemukan atau tidak bisa dibaca. QEMU akan gagal mulai bila path ini salah.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = FluentWarning
+                )
+            }
+        }
+        Button(
+            onClick = onSave,
+            enabled = dirty,
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.testTag("vm_shared_folder_save_button")
+        ) {
+            Text(if (dirty) "Simpan folder bersama" else "Tersimpan")
+        }
     }
 }
 
