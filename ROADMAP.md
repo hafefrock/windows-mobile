@@ -174,12 +174,12 @@ Bagian ini sudah tersedia di kode sumber repositori:
 **Tujuan:** Membuka kecepatan *native syscall* dan menghapus hambatan SELinux sebatas yang diizinkan perangkat.
 
 - [x] **Shizuku ditanam langsung** di aplikasi (`shizuku-embedded/`: source upstream Shizuku + Shizuku-API, bukan dependensi Maven `rikka.shizuku:api`) agar Windows Mobile bisa mengeksekusi perintah UID 2000 (*shell*) tanpa root dan tanpa kabel PC. Server dijalankan lewat Wireless Debugging dengan pairing di dalam aplikasi (modul `:shizuku-adb`, kode pairing diketik lewat notifikasi), aplikasi berperan sebagai manager Shizuku (application id dan nama izin diganti agar tidak bentrok dengan Shizuku asli). Perintah dijalankan lewat user service (`ElevatedShellService`), dengan jalur cadangan ADB bila server mati. Ada kartu **Mode Elevated** di Pusat Izin (status, pairing, nyalakan server, "Aktifkan izin", "Matikan Phantom Process Killer", log). Build CI lolos; pairing, server aktif, "Aktifkan izin", dan "Matikan Phantom Process Killer" sudah dicoba di perangkat (rinciannya di `shizuku-embedded/README.md`). Batasan: server ikut berhenti bila Debugging nirkabel dimatikan, jadi Debugging nirkabel harus tetap menyala selama Mode Elevated dipakai; server juga perlu dijalankan ulang setelah reboot.
-- [ ] Penggunaan otomatis: mematikan Phantom Process Killer dan mengaktifkan izin sendiri saat server menyala, serta menghubungkan `PrivilegeBridge`/Linux Manager ke server. (Sekarang keduanya masih dipicu tombol di kartu Mode Elevated.)
-- [ ] **Root Backend (`su` / Magisk / KernelSU / APatch)**:
-  - Eksekusi `chroot` asli dengan `mount --bind /dev /proc /sys /sdcard /data`.
-  - Dukungan `unshare --mount --pid --uts --ipc` jika kernel perangkat mengizinkan namespace penuh.
-  - Opsi manajemen **LXC / container** untuk perangkat ber-kernel custom.
-  - Opsi **`iptables` / jaringan penuh** & akses USB device langsung di `/dev/bus/usb`.
+- [ ] Penggunaan otomatis (kode selesai, **belum diuji di perangkat**): izin dan Phantom Process Killer diterapkan saat server menyala (`ElevatedAutoApply`); Linux Manager menampilkan status server; `elevated <perintah>` di terminal Android /sh berjalan lewat server.
+- [ ] **Root Backend (`su` / Magisk / KernelSU / APatch)** (**belum diuji di perangkat ber-root**):
+  - [x] `chroot` dengan bind `/dev`, `/proc`, `/sys`, dan `/sdcard` (`/data` sengaja tidak di-bind demi keamanan data).
+  - [x] `unshare --mount --pid --uts --ipc` bila kernel mengizinkan, dengan cadangan bertahap; rootfs yang masih punya mount tidak bisa dihapus.
+  - [ ] Manajemen **LXC / container** (butuh kernel custom).
+  - [ ] UI **`iptables` / jaringan penuh** dan akses USB (`/dev/bus/usb` sudah ikut lewat bind `/dev`).
 
 ---
 

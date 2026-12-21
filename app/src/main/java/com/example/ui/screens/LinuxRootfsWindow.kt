@@ -236,9 +236,9 @@ fun LinuxRootfsWindow(
                             if (env.isFilesDirExecBlocked) FluentWarning else FluentSuccess
                         )
                         EnvStatusRow(
-                            "Shizuku",
-                            if (env.isShizukuInstalled) "Terpasang" else "Tidak ada",
-                            if (env.isShizukuInstalled) FluentSuccess else tokens.inkSecondary
+                            "Server elevated",
+                            if (env.isElevatedServerRunning) "Aktif (Android /sh: elevated <perintah>)" else "Mati (nyalakan di Pusat Izin)",
+                            if (env.isElevatedServerRunning) FluentSuccess else tokens.inkSecondary
                         )
                     }
                 }

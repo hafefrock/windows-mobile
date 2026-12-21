@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.ElevatedAutoApply
 import com.example.data.ElevatedModeManager
 import com.example.data.PhantomProcessGuard
 import com.example.data.PrivilegeBridge
@@ -23,7 +24,9 @@ data class ElevatedUiState(
     val pairingPort: String = "",
     val pairingCode: String = "",
     val connectPort: String = "",
-    val log: String = ""
+    val log: String = "",
+    // Terapkan izin + matikan Phantom Process Killer otomatis saat server menyala (lihat ElevatedAutoApply).
+    val autoApply: Boolean = true
 )
 
 /** State dan aksi kartu "Mode Elevated" di Pusat Izin. Terpisah dari LauncherViewModel. */
@@ -34,7 +37,11 @@ class ElevatedModeViewModel(application: Application) : AndroidViewModel(applica
     private val phantom = PhantomProcessGuard(application.applicationContext)
 
     private val _state = MutableStateFlow(
-        ElevatedUiState(supported = manager.isSupported, serverRunning = manager.isServerRunning())
+        ElevatedUiState(
+            supported = manager.isSupported,
+            serverRunning = manager.isServerRunning(),
+            autoApply = ElevatedAutoApply.isEnabled(application.applicationContext)
+        )
     )
     val state: StateFlow<ElevatedUiState> = _state.asStateFlow()
 
@@ -52,6 +59,10 @@ class ElevatedModeViewModel(application: Application) : AndroidViewModel(applica
         // Hasil pairing lewat notifikasi (ElevatedPairingService) ditampilkan di log kartu.
         viewModelScope.launch {
             ElevatedPairingService.events.collect { log(it) }
+        }
+        // Hasil penerapan otomatis saat server menyala (ElevatedAutoApply), termasuk yang terjadi saat kartu tertutup.
+        viewModelScope.launch {
+            ElevatedAutoApply.report.collect { if (it.isNotEmpty()) log(it) }
         }
     }
 
@@ -74,6 +85,15 @@ class ElevatedModeViewModel(application: Application) : AndroidViewModel(applica
 
     fun onConnectPortChange(value: String) =
         _state.update { it.copy(connectPort = portDigits(value)) }
+
+    fun onAutoApplyChange(enabled: Boolean) {
+        ElevatedAutoApply.setEnabled(getApplication(), enabled)
+        _state.update { it.copy(autoApply = enabled) }
+        log(
+            if (enabled) "Penerapan otomatis dinyalakan: izin dan Phantom Process Killer diatur sendiri saat server menyala."
+            else "Penerapan otomatis dimatikan. Gunakan tombol \"Aktifkan izin\" dan \"Matikan Phantom Process Killer\" bila perlu."
+        )
+    }
 
     fun refresh() {
         _state.update { it.copy(serverRunning = manager.isServerRunning()) }

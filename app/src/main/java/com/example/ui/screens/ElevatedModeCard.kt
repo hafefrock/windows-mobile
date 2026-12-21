@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -265,6 +266,20 @@ fun ElevatedModeCard(
                     ) {
                         Text("Matikan Phantom Process Killer", maxLines = 1)
                     }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Otomatis saat server menyala: aktifkan izin dan matikan Phantom Process Killer bila belum.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = tokens.inkSecondary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Switch(
+                        checked = ui.autoApply,
+                        onCheckedChange = viewModel::onAutoApplyChange
+                    )
                 }
 
                 if (ui.log.isNotEmpty()) {
