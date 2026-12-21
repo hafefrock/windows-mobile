@@ -155,7 +155,9 @@ fun PtyTerminalWindow(
     homeDir: String,
     onOpenClassic: () -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    initialCommand: String? = null,
+    onInitialCommandConsumed: () -> Unit = {}
 ) {
     val controls = LocalDesktopWindowControls.current
     val tabs = remember { mutableStateListOf(TerminalTab(1, homeDir)) }
@@ -176,6 +178,15 @@ fun PtyTerminalWindow(
 
     val tab = tabs.firstOrNull { it.id == activeId } ?: tabs.first()
     DisposableEffect(Unit) { onDispose { tabs.forEach { it.close() } } }
+
+    androidx.compose.runtime.LaunchedEffect(initialCommand) {
+        if (!initialCommand.isNullOrBlank()) {
+            kotlinx.coroutines.delay(250)
+            tab.scrollOffset = 0
+            tab.host.sendText(initialCommand + "\n", ctrl = false, alt = false)
+            onInitialCommandConsumed()
+        }
+    }
 
     fun keyMod(): Int =
         (if (ctrl) KeyHandler.KEYMOD_CTRL else 0) or (if (alt) KeyHandler.KEYMOD_ALT else 0)

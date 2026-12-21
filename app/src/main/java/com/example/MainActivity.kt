@@ -186,6 +186,7 @@ private fun FluentLauncherRoot(
     // Terminal: default memakai jendela PTY (Android sh). "Klasik" = mode satu-perintah lama,
     // dibutuhkan untuk distro PRoot sampai PTY untuk distro tersedia. Direset saat jendela ditutup.
     var terminalClassic by remember { mutableStateOf(false) }
+    var pendingPtyCommand by remember { mutableStateOf<String?>(null) }
 
     val triggerDefaultLauncherFlow: () -> Unit = {
         val intent = viewModel.buildDefaultLauncherIntent()
@@ -382,7 +383,9 @@ private fun FluentLauncherRoot(
                     PtyTerminalWindow(
                         homeDir = viewModel.kernelBridge.defaultHomeDir,
                         onOpenClassic = { terminalClassic = true },
-                        onClose = { viewModel.closeWindow(windowType) }
+                        onClose = { viewModel.closeWindow(windowType) },
+                        initialCommand = pendingPtyCommand,
+                        onInitialCommandConsumed = { pendingPtyCommand = null }
                     )
                 } else {
                     TerminalWindow(
@@ -436,6 +439,12 @@ private fun FluentLauncherRoot(
                     },
                     onApplyPhantomFix = { viewModel.applyPhantomFix() },
                     onCopyAdbCommand = { viewModel.copyAdbCommand(it) },
+                    onOpenTerminalCommand = { cmd ->
+                        terminalClassic = false
+                        pendingPtyCommand = cmd
+                        viewModel.selectTerminalDistro(LinuxDistro.ANDROID_SH)
+                        viewModel.openWindow(ActiveWindow.TERMINAL)
+                    },
                     onClose = { viewModel.closeWindow(windowType) }
                 )
                 ActiveWindow.TASK_MANAGER -> TaskManagerWindow(

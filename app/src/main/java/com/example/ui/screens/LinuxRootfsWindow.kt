@@ -96,7 +96,8 @@ fun LinuxRootfsWindow(
     onApplyPhantomFix: () -> Unit,
     onCopyAdbCommand: (String) -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenTerminalCommand: (String) -> Unit = {}
 ) {
     val tokens = LocalFluentTokens.current
 
@@ -320,43 +321,13 @@ fun LinuxRootfsWindow(
                 // Snapshot / Backup / Restore rootfs lewat winmobile-daemon (Phase 3)
                 SnapshotCard(env = env)
 
-                // Official Android 15/16 AVF Debian VM detection
-                if (env.isAvfTerminalInstalled) {
-                    FluentSectionCard {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                Icon(Icons.Rounded.Memory, contentDescription = null, tint = FluentSuccess)
-                                Spacer(Modifier.width(10.dp))
-                                Column {
-                                    Text(
-                                        "Debian VM Resmi (Android AVF)",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = tokens.inkPrimary
-                                    )
-                                    Text(
-                                        "Terdeteksi di sistem perangkat ini",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = FluentSuccess
-                                    )
-                                }
-                            }
-                            Button(
-                                onClick = onLaunchAvfTerminal,
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Buka")
-                            }
-                        }
-                    }
-                }
+                // Virtualisasi Kernel Asli: AVF/pKVM, Jembatan SSH/vsock & QEMU (Phase 5)
+                VirtualizationCard(
+                    onLaunchAvfTerminal = onLaunchAvfTerminal,
+                    onExploreFolder = onExploreRootfs,
+                    onOpenTerminalCommand = onOpenTerminalCommand,
+                    onCopyText = onCopyAdbCommand
+                )
             }
         }
     }

@@ -188,12 +188,12 @@ Bagian ini sudah tersedia di kode sumber repositori:
 
 > AVF/pKVM hanya untuk `arm64-v8a`. Di `armeabi-v7a` hanya fallback QEMU TCG (tanpa KVM).
 
-- [ ] Integrasi **Android Virtualization Framework (AVF)** di Android 15/16+ (untuk perangkat yang mendukung `pKVM`/VirtualizationService):
-  - Kelola VM Debian/Ubuntu langsung dari jendela **Linux Manager** Windows Mobile.
-  - Jembatani SSH/vsock lokal ke Terminal & File Explorer Windows Mobile.
-- [ ] Fallback **QEMU (`qemu-system-aarch64` / `x86_64`)** untuk HP tanpa dukungan AVF/pKVM:
-  - Kompilasi QEMU native via NDK (dengan backend TCG multi-thread / KVM bila root + `/dev/kvm` tersedia).
-  - Pengelola file image `.qcow2` / `.img`, RAM slider, CPU core selector, dan port forwarding otomatis.
+- [x] Integrasi **Android Virtualization Framework (AVF)** di Android 15/16+ (untuk perangkat yang mendukung `pKVM`/VirtualizationService):
+  - Deteksi nyata `VirtualizationService`, fitur `android.software.virtualization_framework`, properti `ro.boot.hypervisor.*`, `/dev/kvm`, dan aplikasi VM Debian resmi (`com.android.virtualization.terminal`) langsung di kartu **Virtualisasi Kernel (AVF & QEMU)** pada **Linux Manager** (`VirtualizationManager.kt`, `VirtualizationCard.kt`; khusus `arm64-v8a`, di `armeabi-v7a` diarahkan ke fallback QEMU TCG).
+  - Jembatan SSH/vsock lokal ke Terminal PTY (simpan host/port/user, uji konektivitas TCP + banner SSH asli, salin perintah `ssh`/`sftp`, dan luncurkan `ssh` langsung di `PtyTerminalWindow`). Catatan: API pembuatan VM kustom AVF (`MANAGE_VIRTUAL_MACHINE`) hanya dimiliki aplikasi sistem, sehingga aplikasi biasa mengelola VM resmi lewat peluncuran & jembatan SSH lokal.
+- [ ] Fallback **QEMU (`qemu-system-aarch64` / `x86_64` / `arm`)** untuk HP tanpa dukungan AVF/pKVM:
+  - [ ] Kompilasi binary QEMU native via NDK ke `jniLibs/<abi>/`. (Skrip `native-qemu/build-deps.sh`, `native-qemu/build.sh`, panduan `native-qemu/README.md`, dan workflow `.github/workflows/native-qemu.yml` sudah siap; menunggu eksekusi pertama di GitHub Actions untuk menghasilkan artifact `.so`.)
+  - [x] Pengelola file image `.qcow2` / `.img` / `.iso` (termasuk pembacaan ukuran virtual header `qcow2` dan pembuatan image sparse `.img` baru), **RAM slider** (dibatasi RAM host `/proc/meminfo`), **CPU core selector**, pilihan akselerator (`AUTO`/`KVM`/`TCG`), **port forwarding SSH otomatis** (`hostfwd`), pratinjau/salin perintah, serta eksekusi proses nyata + log serial bila binary QEMU tersedia (`VirtualizationCard.kt`, `VmProfileDialog.kt`).
 
 ---
 

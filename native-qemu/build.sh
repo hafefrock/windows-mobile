@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# Kerangka build lintas-kompilasi QEMU untuk Android NDK r27+ (Phase 5).
+#
+# Pemakaian:
+#   ANDROID_NDK_HOME=/path/ndk ./native-qemu/build.sh <arm64-v8a|armeabi-v7a> [aarch64|x86_64|arm]
+#
+# Catatan:
+# - QEMU memerlukan sysroot lintas-kompilasi dengan glib, pixman, zlib, libffi, dan libslirp.
+#   Set SYSROOT_DEPS ke direktori prefix dependensi tersebut sebelum menjalankan skrip ini.
+# - Tidak dihubungkan ke Gradle preBuild agar build APK harian tetap cepat.
+set -euo pipefail
+
+ABI="${1:?Pemakaian: build.sh <arm64-v8a|armeabi-v7a> [aarch64|x86_64|arm]}"
+TARGET_ARCH="${2:-}"
+: "${ANDROID_NDK_HOME:?Set ANDROID_NDK_HOME ke direktori NDK}"
+API="${ANDROID_API:-24}"
+QEMU_VERSION="${QEMU_VERSION:-9.1.2}"
+SYSROOT_DEPS="${SYSROOT_DEPS:-}"
+
+if [ -z "$TARGET_ARCH" ]; then
+  if [ "$ABI" = "arm64-v8a" ]; then
+    TARGET_ARCH="aarch64"
+  else
+    TARGET_ARCH="arm"
+  fi
+fi
+
+case "$ABI" in
+  arm64-v8a)
+    TRIPLE="aarch64-linux-android"
+    CPU="aarch64"
+    EXTRA_LDFLAGS="-Wl,-z,max-page-size=16384"
+    ;;
+  armeabi-v7a)
+    TRIPLE="armv7a-linux-androideabi"
+    CPU="arm"
+    EXTRA_LDFLAGS=""
+    ;;
+  *)
+    echo "ABI tidak didukung: $ABI (hanya arm64-v8a / armeabi-v7a)" >&2
+    exit 1
+    ;;
+esac
+
+case "$TARGET_ARCH" in
+  aarch64|x86_64|arm) ;;
+  *) echo "Target arsitektur tidak didukung: $TARGET_ARCH" >&2; exit 1 ;;
+esac
+
+for tool in curl tar python3 meson ninja pkg-config; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "Alat host tidak ditemukan: $tool" >&2
+    exit 1
+  fi
+done
+
+if [ -z "$SYSROOT_DEPS" ] || [ ! -d "$SYSROOT_DEPS/lib/pkgconfig" ]; then
+  echo "ERROR: Set SYSROOT_DEPS ke prefix sysroot (glib-2.0, pixman-1, zlib, libffi, slirp)." >&2
+  exit 1
+fi
+
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+WORK="$ROOT_DIR/native-qemu/.build/${ABI}-${TARGET_ARCH}"
+OUT="$ROOT_DIR/app/src/main/jniLibs/$ABI"
+TC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+
+mkdir -p "$WORK" "$OUT"
+cd "$WORK"
+
+if [ ! -d "qemu-${QEMU_VERSION}" ]; then
+  curl -fsSL "https://download.qemu.org/qemu-${QEMU_VERSION}.tar.xz" -o "qemu.tar.xz"
+  tar xf qemu.tar.xz
+fi
+
+cat > cross.txt <<EOF
+[binaries]
+c = '$TC/${TRIPLE}${API}-clang'
+cpp = '$TC/${TRIPLE}${API}-clang++'
+ar = '$TC/llvm-ar'
+strip = '$TC/llvm-strip'
+pkg-config = 'pkg-config'
+
+[host_machine]
+system = 'android'
+cpu_family = '$CPU'
+cpu = '$CPU'
+endian = 'little'
+EOF
+
+mkdir -p build
+cd build
+
+export PKG_CONFIG_LIBDIR="$SYSROOT_DEPS/lib/pkgconfig"
+export PKG_CONFIG_PATH="$PKG_CONFIG_LIBDIR"
+export LDFLAGS="-L$SYSROOT_DEPS/lib $EXTRA_LDFLAGS"
+export CFLAGS="-fPIC -O2 -I$SYSROOT_DEPS/include"
+
+../qemu-"${QEMU_VERSION}"/configure \
+  --cross-prefix="${TRIPLE}-" \
+  --target-list="${TARGET_ARCH}-softmmu" \
+  --disable-docs \
+  --disable-gtk \
+  --disable-sdl \
+  --disable-spice \
+  --disable-curses \
+  --enable-tcg \
+  --enable-slirp \
+  --enable-tools
+
+ninja -j"$(nproc)" "qemu-system-${TARGET_ARCH}" qemu-img
+
+BIN="qemu-system-${TARGET_ARCH}"
+cp "$BIN" "$OUT/lib${BIN}.so"
+"$TC/llvm-strip" --strip-unneeded "$OUT/lib${BIN}.so"
+if [ -f "qemu-img" ]; then
+  cp "qemu-img" "$OUT/libqemu-img.so"
+  "$TC/llvm-strip" --strip-unneeded "$OUT/libqemu-img.so"
+fi
+
+echo "== Alignment segmen LOAD ($ABI) =="
+"$TC/llvm-readelf" -lW "$OUT/lib${BIN}.so" | grep ' LOAD ' || true
