@@ -1,0 +1,116 @@
+name: Native Display
+
+# Dipanggil oleh android-build.yml; bisa juga dijalankan manual.
+# Membangun compositor Wayland (display-server/, Rust + Smithay) untuk kedua ABI ARM dan
+# menjalankan tesnya di host (klien Wayland sungguhan lewat socket).
+on:
+  workflow_call:
+  workflow_dispatch:
+
+env:
+  NDK_VERSION: 27.2.12479018
+
+jobs:
+  tests:
+    name: Tes display server (host)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pasang Rust stable
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+
+      - name: Pasang libxkbcommon dan data XKB
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev xkb-data pkg-config
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            display-server/target
+          key: display-test-${{ hashFiles('display-server/Cargo.toml') }}
+          restore-keys: display-test-
+
+      - name: cargo test
+        working-directory: display-server
+        run: cargo test
+
+      - name: cargo check (jembatan JNI Android)
+        working-directory: display-server
+        run: cargo check --features android-api
+
+  display:
+    name: Build display server (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pakai hasil tersimpan bila display-server tidak berubah
+        id: hasil
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/jniLibs/${{ matrix.abi }}/libwinmobile_display.so
+          key: display-out-${{ matrix.abi }}-${{ env.NDK_VERSION }}-${{ hashFiles('display-server/src/**', 'display-server/Cargo.toml', 'display-server/*.sh', '.github/workflows/native-display.yml') }}
+
+      - name: Pasang Rust stable
+        if: steps.hasil.outputs.cache-hit != 'true'
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+
+      - name: Pasang alat host & Android NDK
+        if: steps.hasil.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y meson ninja-build pkg-config bison curl
+          SDKM=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -path "*bin*" | head -n 1)
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "ndk;${NDK_VERSION}"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Cache sysroot libxkbcommon
+        if: steps.hasil.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: display-server/.sysroot/${{ matrix.abi }}
+          key: display-sysroot-${{ matrix.abi }}-${{ env.NDK_VERSION }}-${{ hashFiles('display-server/build-deps.sh') }}
+
+      - name: Cache cargo
+        if: steps.hasil.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            display-server/target
+          key: display-cargo-${{ matrix.abi }}-${{ hashFiles('display-server/Cargo.toml') }}
+          restore-keys: display-cargo-${{ matrix.abi }}-
+
+      - name: Bangun libxkbcommon (${{ matrix.abi }})
+        if: steps.hasil.outputs.cache-hit != 'true'
+        run: bash display-server/build-deps.sh "${{ matrix.abi }}"
+
+      - name: Build display server (${{ matrix.abi }})
+        if: steps.hasil.outputs.cache-hit != 'true'
+        run: bash display-server/build.sh "${{ matrix.abi }}"
+
+      - name: Unggah libwinmobile_display.so
+        uses: actions/upload-artifact@v4
+        with:
+          name: display-${{ matrix.abi }}
+          path: app/src/main/jniLibs/${{ matrix.abi }}/libwinmobile_display.so
+          if-no-files-found: error

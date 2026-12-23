@@ -2,7 +2,7 @@ name: Android Build
 
 on:
   push:
-    branches: [main, feat/elevated-mode]
+    branches: [main, feat/elevated-mode, feat/wayland-x11]
     paths-ignore:
       - "BUILD_REPORT.md"
   pull_request:
@@ -20,9 +20,13 @@ jobs:
     name: QEMU
     uses: ./.github/workflows/native-qemu.yml
 
+  display:
+    name: Display server
+    uses: ./.github/workflows/native-display.yml
+
   debug:
     name: Build APK Debug
-    needs: qemu
+    needs: [qemu, display]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -77,6 +81,24 @@ jobs:
           merge-multiple: true
           path: app/src/main/assets/qemu
 
+      - name: Ambil display server arm64-v8a
+        uses: actions/download-artifact@v4
+        with:
+          name: display-arm64-v8a
+          path: app/src/main/jniLibs/arm64-v8a
+
+      - name: Ambil display server armeabi-v7a
+        uses: actions/download-artifact@v4
+        with:
+          name: display-armeabi-v7a
+          path: app/src/main/jniLibs/armeabi-v7a
+
+      - name: Siapkan data keymap XKB untuk display server
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xkb-data
+          bash display-server/make-xkb-assets.sh
+
       - name: Build debug APK (termasuk PRoot native lewat Gradle)
         run: |
           set -o pipefail
@@ -87,7 +109,9 @@ jobs:
         run: |
           APK=$(ls app/build/outputs/apk/debug/*.apk | head -n 1)
           unzip -l "$APK" > apk-list.txt
-          for f in lib/arm64-v8a/libqemu-system-aarch64.so lib/armeabi-v7a/libqemu-system-arm.so \
+          for f in lib/arm64-v8a/libwinmobile_display.so lib/armeabi-v7a/libwinmobile_display.so \
+            assets/xkb/rules/evdev assets/xkb/symbols/us \
+            lib/arm64-v8a/libqemu-system-aarch64.so lib/armeabi-v7a/libqemu-system-arm.so \
             assets/qemu/edk2-aarch64-code.fd assets/qemu/edk2-arm-code.fd assets/qemu/efi-virtio.rom; do
             grep -q "$f" apk-list.txt || { echo "TIDAK ADA di APK: $f"; exit 1; }
           done
