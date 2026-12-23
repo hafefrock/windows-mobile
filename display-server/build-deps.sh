@@ -79,5 +79,8 @@ meson setup build src \
   -Denable-docs=false \
   -Denable-xkbregistry=false \
   -Denable-bash-completion=false
-ninja -C build install
+# Bangun HANYA library-nya. Target bawaan meson juga mengompilasi program tes yang memakai ICU
+# (u_istitle, dst.) yang baru ada di Android 31, sehingga gagal untuk minSdk 24.
+ninja -C build libxkbcommon.a
+meson install -C build --no-rebuild
 echo "libxkbcommon $XKB_VER ($ABI) terpasang di $PREFIX"
