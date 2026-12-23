@@ -123,5 +123,12 @@ fun DesktopWindowHost(
                 }
             }
         }
+
+        // Jendela aplikasi Linux (display server Wayland, Phase 6 Tahap 2).
+        LinuxSeamlessWindows(
+            workWidth = workWidthDp,
+            workHeight = workHeightDp,
+            focusedAndroidWindow = focusedWindow
+        )
     }
 }
