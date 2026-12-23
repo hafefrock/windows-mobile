@@ -112,7 +112,7 @@ fun SnapshotCard(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    "Snapshot & Backup RootFS",
+                    "Snapshot",
                     style = MaterialTheme.typography.titleSmall,
                     color = tokens.inkPrimary
                 )
@@ -120,12 +120,12 @@ fun SnapshotCard(
 
             when {
                 !daemon.isAvailable -> Text(
-                    "winmobile-daemon tidak ada di APK ini (ABI tidak didukung atau build native gagal).",
+                    "Tidak tersedia di APK ini.",
                     style = MaterialTheme.typography.labelSmall,
                     color = tokens.inkSecondary
                 )
                 installed.isEmpty() -> Text(
-                    "Belum ada distro terpasang untuk dibackup.",
+                    "Belum ada distro.",
                     style = MaterialTheme.typography.labelSmall,
                     color = tokens.inkSecondary
                 )
@@ -143,7 +143,7 @@ fun SnapshotCard(
                     )
                     Text(
                         if (latest == null) "Belum ada snapshot"
-                        else "${list.size} snapshot, terbaru: ${latest.name} (${latest.bytes / 1_048_576} MB)",
+                        else "${list.size} snapshot · ${latest.bytes / 1_048_576} MB",
                         style = MaterialTheme.typography.labelSmall,
                         color = tokens.inkSecondary
                     )
@@ -188,13 +188,13 @@ fun SnapshotCard(
                             },
                             enabled = !anyBusy,
                             modifier = Modifier.testTag("snapshot_create_${distro.id}")
-                        ) { Text("Buat Snapshot") }
+                        ) { Text("Buat") }
 
                         OutlinedButton(
                             onClick = {
                                 if (confirmRestoreId != distro.id) {
                                     confirmRestoreId = distro.id
-                                    message = "Memulihkan akan MENGGANTI isi ${distro.displayName} saat ini. Ketuk sekali lagi untuk melanjutkan."
+                                    message = "Isi ${distro.displayName} akan diganti. Ketuk lagi."
                                     messageIsError = true
                                 } else {
                                     confirmRestoreId = null
@@ -219,7 +219,7 @@ fun SnapshotCard(
                             enabled = !anyBusy && latest != null,
                             modifier = Modifier.testTag("snapshot_restore_${distro.id}")
                         ) {
-                            Text(if (confirmRestoreId == distro.id) "Yakin? Ketuk lagi" else "Pulihkan Terbaru")
+                            Text(if (confirmRestoreId == distro.id) "Yakin?" else "Pulihkan")
                         }
                     }
                 }

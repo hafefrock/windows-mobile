@@ -54,10 +54,10 @@ fun BackgroundSessionCard(
 ) {
     val tokens = LocalFluentTokens.current
     val (riskLabel, riskColor) = when (phantom.risk) {
-        PhantomRisk.NOT_APPLICABLE -> "Tidak berlaku (Android < 12)" to tokens.inkSecondary
+        PhantomRisk.NOT_APPLICABLE -> "Tidak berlaku" to tokens.inkSecondary
         PhantomRisk.PROTECTED -> "Terlindungi" to FluentSuccess
-        PhantomRisk.AT_RISK -> "Berisiko dimatikan" to FluentDanger
-        PhantomRisk.UNKNOWN -> "Belum bisa dipastikan" to FluentWarning
+        PhantomRisk.AT_RISK -> "Berisiko" to FluentDanger
+        PhantomRisk.UNKNOWN -> "Tidak pasti" to FluentWarning
     }
     val needsFix = phantom.risk == PhantomRisk.AT_RISK || phantom.risk == PhantomRisk.UNKNOWN
 
@@ -75,7 +75,7 @@ fun BackgroundSessionCard(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "Sesi Latar Belakang & Phantom Process Killer",
+                    text = "Sesi Latar Belakang",
                     style = MaterialTheme.typography.titleSmall,
                     color = tokens.inkPrimary
                 )
@@ -83,22 +83,9 @@ fun BackgroundSessionCard(
 
             StatusLine("Phantom Process Killer", riskLabel, riskColor)
             StatusLine(
-                "max_phantom_processes",
-                phantom.maxPhantomProcesses?.toString() ?: "Tidak terbaca",
-                tokens.inkSecondary
-            )
-            StatusLine(
-                "Penjaga sesi (foreground service)",
+                "Penjaga sesi",
                 if (keepAliveRunning) "Aktif" else "Mati",
                 if (keepAliveRunning) FluentSuccess else tokens.inkSecondary
-            )
-
-            Text(
-                text = "Penjaga sesi menjaga proses aplikasi tetap hidup di latar belakang. " +
-                    "Proses anak (PRoot) di Android 12+ tetap bisa dimatikan sistem sampai pembatasan " +
-                    "proses fantom dimatikan lewat ADB.",
-                style = MaterialTheme.typography.bodySmall,
-                color = tokens.inkSecondary
             )
 
             Button(
@@ -128,7 +115,7 @@ fun BackgroundSessionCard(
                     ) {
                         Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Salin ADB Fantom", maxLines = 1)
+                        Text("Salin ADB", maxLines = 1)
                     }
                     if (phantom.canWriteSecureSettings) {
                         OutlinedButton(
@@ -136,7 +123,7 @@ fun BackgroundSessionCard(
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Matikan Pemantauan", maxLines = 1)
+                            Text("Matikan Batas", maxLines = 1)
                         }
                     } else {
                         OutlinedButton(
@@ -146,7 +133,7 @@ fun BackgroundSessionCard(
                         ) {
                             Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Salin ADB Izin", maxLines = 1)
+                            Text("Salin Izin", maxLines = 1)
                         }
                     }
                 }

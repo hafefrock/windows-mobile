@@ -56,26 +56,20 @@ fun DisplayServerCard(modifier: Modifier = Modifier) {
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "Aplikasi Linux (GUI, Wayland)",
+                    text = "Aplikasi Linux",
                     style = MaterialTheme.typography.titleSmall,
                     color = tokens.inkPrimary
                 )
             }
             val status = when {
-                !WaylandNative.isAvailable -> "Library display server tidak ada di APK"
-                running -> "Server berjalan, ${windows.size} jendela terbuka"
-                else -> "Server mati"
+                !WaylandNative.isAvailable -> "Tidak tersedia di APK ini"
+                running -> "Berjalan · ${windows.size} jendela"
+                else -> "Mati"
             }
             Text(
                 text = status,
                 style = MaterialTheme.typography.bodySmall,
                 color = if (running) FluentSuccess else tokens.inkSecondary
-            )
-            Text(
-                text = "Jalankan aplikasi Wayland dari distro lewat perintah `${WaylandSession.GUEST_HELPER} <aplikasi>`. " +
-                    "Rendering masih lewat CPU (tanpa akselerasi GPU).",
-                style = MaterialTheme.typography.bodySmall,
-                color = tokens.inkSecondary
             )
             Button(
                 onClick = { context.startActivity(Intent(context, LinuxGuiActivity::class.java)) },
@@ -84,7 +78,7 @@ fun DisplayServerCard(modifier: Modifier = Modifier) {
                     .fillMaxWidth()
                     .testTag("open_linux_gui_button")
             ) {
-                Text("Buka Aplikasi Linux")
+                Text("Buka")
             }
         }
     }
