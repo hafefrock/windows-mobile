@@ -328,6 +328,9 @@ fun LinuxRootfsWindow(
                     onOpenTerminalCommand = onOpenTerminalCommand,
                     onCopyText = onCopyAdbCommand
                 )
+
+                // Aplikasi Linux bergambar lewat display server Wayland (Phase 6)
+                DisplayServerCard()
             }
         }
     }
