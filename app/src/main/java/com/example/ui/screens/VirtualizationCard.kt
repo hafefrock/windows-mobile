@@ -549,7 +549,7 @@ private fun AvfBridgeSection(
 
         if (!env.isArm64) {
             Text(
-                text = "AVF/pKVM hanya tersedia pada perangkat arm64-v8a. Gunakan tab QEMU (mode TCG) pada ${env.cpuAbi}.",
+                text = "Hanya untuk arm64. Pakai tab QEMU.",
                 style = MaterialTheme.typography.bodySmall,
                 color = FluentWarning
             )
@@ -588,7 +588,7 @@ private fun AvfBridgeSection(
             color = tokens.inkPrimary
         )
         Text(
-            text = "Hubungkan Terminal PTY ke VM Debian (AVF) atau VM QEMU melalui port TCP/SSH lokal.",
+            text = "SSH ke VM lokal.",
             style = MaterialTheme.typography.bodySmall,
             color = tokens.inkSecondary
         )
@@ -716,7 +716,7 @@ private fun QemuSection(
         )
         if (defaultBinary == null) {
             Text(
-                text = "Binary QEMU belum ditemukan di APK, /data/local/tmp/, atau filesDir/bin/. Impor binary hasil build NDK atau salin perintah adb push.",
+                text = "Binary QEMU belum ada.",
                 style = MaterialTheme.typography.bodySmall,
                 color = tokens.inkSecondary
             )
@@ -777,7 +777,7 @@ private fun QemuSection(
         }
         if (images.isEmpty()) {
             Text(
-                text = "Belum ada image .qcow2, .img, atau .iso.",
+                text = "Belum ada image.",
                 style = MaterialTheme.typography.labelSmall,
                 color = tokens.inkSecondary
             )
@@ -865,7 +865,7 @@ private fun QemuSection(
 
         if (profiles.isEmpty()) {
             Text(
-                text = "Belum ada profil VM. Buat profil untuk mengatur RAM, core CPU, akselerator, dan port forwarding SSH.",
+                text = "Belum ada profil VM.",
                 style = MaterialTheme.typography.labelSmall,
                 color = tokens.inkSecondary
             )
@@ -1027,7 +1027,7 @@ private fun SharedFolderSection(
             color = tokens.inkPrimary
         )
         Text(
-            text = "Satu folder dibagikan ke semua VM lewat 9p (-virtfs). Kosongkan untuk menonaktifkan.",
+            text = "Dibagikan ke semua VM. Kosongkan untuk mematikan.",
             style = MaterialTheme.typography.bodySmall,
             color = tokens.inkSecondary
         )
@@ -1050,15 +1050,14 @@ private fun SharedFolderSection(
                 modifier = Modifier.fillMaxWidth()
             )
             Text(
-                text = "Di dalam VM: mount -t 9p -o trans=virtio,version=9p2000.L ${draft.tag} /mnt/hp",
+                text = "Di VM: mount -t 9p -o trans=virtio,version=9p2000.L ${draft.tag} /mnt/hp",
                 fontFamily = JetBrainsMonoFontFamily,
                 fontSize = 10.sp,
                 color = tokens.inkSecondary
             )
             if (needsAllFiles && !allFilesGranted) {
                 Text(
-                    text = "Folder ini di luar penyimpanan aplikasi, jadi QEMU butuh izin Akses Semua File. " +
-                        "Setelah memberi izin, kembali ke sini; bila peringatan masih tampil, ketuk ikon segarkan.",
+                    text = "Perlu izin Akses Semua File.",
                     style = MaterialTheme.typography.labelSmall,
                     color = FluentWarning
                 )
@@ -1072,7 +1071,7 @@ private fun SharedFolderSection(
             }
             if (folderMissing) {
                 Text(
-                    text = "Folder tidak ditemukan atau tidak bisa dibaca. QEMU akan gagal mulai bila path ini salah.",
+                    text = "Folder tidak bisa dibaca.",
                     style = MaterialTheme.typography.labelSmall,
                     color = FluentWarning
                 )
