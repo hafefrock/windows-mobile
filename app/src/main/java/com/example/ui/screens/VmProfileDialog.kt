@@ -355,7 +355,7 @@ fun CreateRawImageDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Membuat berkas sparse .img baru di folder VM. Ruang disk fisik hanya terpakai saat diisi data.",
+                    text = "Ruang terpakai hanya saat diisi.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 OutlinedTextField(
