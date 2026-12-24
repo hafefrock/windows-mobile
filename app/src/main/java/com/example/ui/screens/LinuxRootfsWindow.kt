@@ -111,7 +111,7 @@ fun LinuxRootfsWindow(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             FluentWindowChrome(
-                title = "Ubuntu OS & Linux RootFS",
+                title = "Linux",
                 icon = Icons.Rounded.DeveloperBoard,
                 onClose = onClose,
                 accentStart = UbuntuOrange,
@@ -202,7 +202,7 @@ fun LinuxRootfsWindow(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "Status Mesin Linux",
+                                text = "Status",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = tokens.inkPrimary
                             )
@@ -238,7 +238,7 @@ fun LinuxRootfsWindow(
                         )
                         EnvStatusRow(
                             "Server elevated",
-                            if (env.isElevatedServerRunning) "Aktif (Android /sh: elevated <perintah>)" else "Mati (nyalakan di Pusat Izin)",
+                            if (env.isElevatedServerRunning) "Aktif" else "Mati",
                             if (env.isElevatedServerRunning) FluentSuccess else tokens.inkSecondary
                         )
                     }
@@ -251,11 +251,7 @@ fun LinuxRootfsWindow(
                     DistroCard(
                         status = status,
                         brandColor = distroBrandColor(distro),
-                        description = if (unsupportedAbi) {
-                            "${distro.description} Tidak tersedia untuk ABI ${env.cpuAbi}; gunakan Alpine/Debian."
-                        } else {
-                            distro.description
-                        },
+                        description = if (unsupportedAbi) "Tidak tersedia untuk ${env.cpuAbi}" else "",
                         busy = env.isBusy,
                         onDownload = { onDownloadDistro(distro) },
                         onImport = { onImportArchive(distro) },
@@ -280,16 +276,16 @@ fun LinuxRootfsWindow(
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "Mode Non-Root (PRoot Binary)",
+                                text = "PRoot",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = tokens.inkPrimary
                             )
                         }
                         Text(
                             text = when {
-                                env.isProotAvailable -> "Binary proot aktif dari ${env.prootSourceLabel}. Ubuntu & Alpine siap menjalankan bash/apt tanpa root!"
-                                env.isFilesDirExecBlocked -> "Android API ${env.androidSdk} memblokir eksekusi dari filesDir (W^X SELinux). Untuk jalan maksimal TANPA ROOT, taruh libproot.so (+ libproot-loader.so & libtalloc.so) ke app/src/main/jniLibs/${env.cpuAbi}/ lalu build ulang APK, atau push binary ke /data/local/tmp/proot lewat Wireless Debugging."
-                                else -> "Impor binary 'proot' (${env.cpuAbi}) agar Ubuntu & Alpine bisa menjalankan apt/bash langsung tanpa root dan tanpa Termux."
+                                env.isProotAvailable -> "Siap, tanpa root."
+                                env.isFilesDirExecBlocked -> "Diblokir Android. Perlu binary bawaan APK."
+                                else -> "Binary belum ada."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = tokens.inkSecondary
@@ -403,12 +399,14 @@ private fun DistroCard(
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = tokens.inkSecondary
-            )
+            if (description.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tokens.inkSecondary
+                )
+            }
             Spacer(Modifier.height(10.dp))
 
             if (status.installed) {
