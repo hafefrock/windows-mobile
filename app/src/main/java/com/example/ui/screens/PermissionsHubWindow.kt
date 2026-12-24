@@ -84,7 +84,7 @@ fun PermissionsHubWindow(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             FluentWindowChrome(
-                title = "Pusat Izin Sistem ($grantedCount/$totalCount)",
+                title = "Izin ($grantedCount/$totalCount)",
                 icon = Icons.Rounded.AdminPanelSettings,
                 onClose = onClose,
                 accentStart = Color(0xFF0EA5E9),
@@ -116,7 +116,7 @@ fun PermissionsHubWindow(
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            text = "Ini adalah seluruh izin tingkat tinggi resmi Android untuk aplikasi non-Play Store tanpa root. Pembatasan kernel SELinux tetap dijaga oleh OS dan tidak dapat dihapus tanpa akses root.",
+                            text = "Izin tingkat tinggi, tanpa root.",
                             style = MaterialTheme.typography.bodySmall,
                             color = tokens.inkPrimary
                         )
@@ -125,16 +125,16 @@ fun PermissionsHubWindow(
 
                 // Default HOME role card
                 PermissionRowCard(
-                    title = "Launcher Beranda Bawaan (HOME)",
-                    description = "Hubungkan Windows Mobile penuh ke tombol Beranda & navigasi Android.",
+                    title = "Launcher bawaan",
+                    description = "Jadikan layar Beranda.",
                     granted = isDefaultLauncher,
                     onClick = onSetDefaultLauncher
                 )
 
                 // Accessibility Service for native desktop global actions
                 PermissionRowCard(
-                    title = "Aksesibilitas (Aksi Global Desktop)",
-                    description = "Aktifkan Kunci Layar, Screenshot, Recent Apps, Panel Notifikasi, & Dialog Daya dari Power Menu.",
+                    title = "Aksesibilitas",
+                    description = "Kunci layar, screenshot, menu daya.",
                     granted = privilegeBridge.isAccessibilityEnabled,
                     onClick = onOpenAccessibilitySettings
                 )

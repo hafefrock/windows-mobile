@@ -144,17 +144,14 @@ fun ElevatedModeCard(
 
             if (!ui.supported) {
                 Text(
-                    text = "Mode elevated memakai Debugging nirkabel sehingga butuh Android 11 atau lebih baru.",
+                    text = "Butuh Android 11 atau lebih baru.",
                     style = MaterialTheme.typography.bodySmall,
                     color = tokens.inkSecondary
                 )
             } else {
                 Text(
-                    text = "Pairing (cukup sekali): 1) Aktifkan Debugging nirkabel di Opsi Pengembang. " +
-                        "2) Tekan \"Pairing lewat notifikasi\" di bawah. " +
-                        "3) Buka Pengaturan \u2192 Opsi pengembang \u2192 Debugging nirkabel \u2192 Pairing perangkat dengan kode, lalu TETAP di layar itu. " +
-                        "4) Tarik layar notifikasi, ketuk \"Masukkan kode pairing\", ketik 6 angka dari dialog. " +
-                        "5) Setelah ada pesan berhasil, kembali ke sini untuk menyalakan server atau mengaktifkan izin.",
+                    text = "Pairing sekali saja:\n1. Nyalakan Debugging nirkabel.\n2. Ketuk \"Pairing lewat notifikasi\".\n" +
+                        "3. Buka Debugging nirkabel \u2192 Pairing dengan kode (tetap di layar itu).\n4. Ketik kodenya di notifikasi.",
                     style = MaterialTheme.typography.bodySmall,
                     color = tokens.inkSecondary
                 )
@@ -181,7 +178,7 @@ fun ElevatedModeCard(
                 }
 
                 Text(
-                    text = "Cara manual (butuh layar terbagi atau jendela mengambang):",
+                    text = "Manual (layar terbagi):",
                     style = MaterialTheme.typography.labelSmall,
                     color = tokens.inkSecondary
                 )
@@ -270,7 +267,7 @@ fun ElevatedModeCard(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Otomatis saat server menyala: aktifkan izin dan matikan Phantom Process Killer bila belum.",
+                        text = "Terapkan otomatis saat server menyala",
                         style = MaterialTheme.typography.bodySmall,
                         color = tokens.inkSecondary,
                         modifier = Modifier.weight(1f)
