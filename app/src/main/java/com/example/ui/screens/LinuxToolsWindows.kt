@@ -267,7 +267,7 @@ fun TerminalWindow(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Kernel $kernelRelease • Tanpa Termux",
+                            text = "Kernel $kernelRelease",
                             style = TextStyle(
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 10.sp,
@@ -431,7 +431,7 @@ fun TerminalWindow(
                     if (isRunning) {
                         item(key = "running_indicator") {
                             Text(
-                                text = "Menjalankan perintah di kernel Linux...",
+                                text = "Menjalankan...",
                                 style = TextStyle(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontSize = 11.sp,
@@ -519,7 +519,7 @@ fun TerminalWindow(
                         Box(modifier = Modifier.fillMaxWidth()) {
                             if (input.isEmpty()) {
                                 Text(
-                                    text = "Ketik perintah Linux (contoh: uname -a)",
+                                    text = "Ketik perintah",
                                     style = TextStyle(
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontSize = 12.sp,
@@ -755,7 +755,7 @@ fun TaskManagerWindow(
                     1 -> {
                         if (snapshot.mounts.isEmpty()) {
                             Text(
-                                "Tidak ada entri /proc/mounts yang dapat dibaca.",
+                                "Tidak terbaca.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = tokens.inkSecondary
                             )

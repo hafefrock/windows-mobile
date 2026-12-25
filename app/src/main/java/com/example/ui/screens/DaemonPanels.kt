@@ -42,7 +42,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val DAEMON_MISSING =
-    "winmobile-daemon tidak ada di APK ini (ABI tidak didukung atau build native gagal)."
+    "Tidak tersedia di APK ini."
 
 /**
  * Daftar proses real-time dari `winmobile-daemon` (`ps`): PID, PPID, CPU%, RSS. Dimuat ulang tiap
@@ -102,7 +102,7 @@ fun DaemonProcessesPanel(daemon: WinmobileDaemon, modifier: Modifier = Modifier)
 
     Column(modifier = modifier.testTag("daemon_processes_panel"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            "Proses aplikasi (via winmobile-daemon) • ${procs.size} proses",
+            "${procs.size} proses",
             style = MaterialTheme.typography.titleSmall,
             color = tokens.inkPrimary
         )
@@ -249,7 +249,7 @@ fun DaemonSessionsPanel(daemon: WinmobileDaemon, modifier: Modifier = Modifier) 
 
     Column(modifier = modifier.testTag("daemon_sessions_panel"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            "Sesi latar belakang (via winmobile-daemon)",
+            "Sesi latar belakang",
             style = MaterialTheme.typography.titleSmall,
             color = tokens.inkPrimary
         )
@@ -275,7 +275,7 @@ fun DaemonSessionsPanel(daemon: WinmobileDaemon, modifier: Modifier = Modifier) 
                 OutlinedTextField(
                     value = newCommand,
                     onValueChange = { newCommand = it },
-                    label = { Text("Perintah (dijalankan lewat sh -c)") },
+                    label = { Text("Perintah") },
                     modifier = Modifier.fillMaxWidth().testTag("session_command_field")
                 )
                 Button(

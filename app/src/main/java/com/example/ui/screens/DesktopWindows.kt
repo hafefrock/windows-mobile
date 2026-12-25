@@ -384,7 +384,7 @@ fun PersonalizationWindow(
                             )
                             Text(
                                 text = if (systemStatus.isDefaultLauncher) {
-                                    "Windows Mobile sudah terhubung ke tombol Beranda"
+                                    "Sudah jadi launcher"
                                 } else {
                                     "Saat ini: ${systemStatus.currentLauncherName}"
                                 },
@@ -775,7 +775,7 @@ fun AppManagerWindow(
                         Spacer(Modifier.height(6.dp))
                         if (hiddenApps.isEmpty()) {
                             Text(
-                                text = "Keranjang kosong. Tahan ikon aplikasi lalu pilih Sembunyikan untuk memindahkannya ke sini.",
+                                text = "Keranjang kosong.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = tokens.inkSecondary
                             )
@@ -818,7 +818,7 @@ fun AppManagerWindow(
                         Spacer(Modifier.height(6.dp))
                         if (userApps.isEmpty()) {
                             Text(
-                                text = "Tidak ada aplikasi pengguna tambahan yang terdeteksi.",
+                                text = "Tidak ada aplikasi.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = tokens.inkSecondary
                             )

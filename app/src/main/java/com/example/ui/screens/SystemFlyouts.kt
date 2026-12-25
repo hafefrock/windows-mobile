@@ -305,7 +305,7 @@ fun QuickSettingsFlyout(
                                 color = tokens.inkPrimary
                             )
                             Text(
-                                text = "Ketuk untuk aktifkan kontrol penuh izin sistem",
+                                text = "Kelola izin",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = tokens.inkSecondary
                             )
@@ -470,7 +470,7 @@ fun CalendarFlyout(
                                 color = tokens.inkPrimary
                             )
                             Text(
-                                text = "Ketuk untuk tarik panel notifikasi Android",
+                                text = "Buka notifikasi Android",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = tokens.inkSecondary
                             )
@@ -754,7 +754,7 @@ fun PowerMenuFlyout(
         Column(modifier = Modifier.padding(8.dp)) {
             MenuActionRow(
                 icon = Icons.Rounded.Lock,
-                label = if (isAccessibilityEnabled) "Kunci layar" else "Kunci layar (Aktifkan Aksesibilitas)",
+                label = if (isAccessibilityEnabled) "Kunci layar" else "Kunci layar (perlu izin)",
                 onClick = onLockScreen
             )
             MenuActionRow(
@@ -764,7 +764,7 @@ fun PowerMenuFlyout(
             )
             MenuActionRow(
                 icon = Icons.Rounded.ViewCarousel,
-                label = "Aplikasi terbaru (Recents)",
+                label = "Aplikasi terbaru",
                 onClick = onOpenRecents
             )
             MenuActionRow(
