@@ -9,8 +9,17 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import com.example.data.AccentOption
 import com.example.data.ThemePreference
+
+/** Lebar sisi terpendek layar (dp) yang memakai ukuran asli 1x. */
+private const val DESIGN_WIDTH_DP = 410f
+
+/** Batas pengecilan agar tombol dan teks tetap bisa disentuh dan dibaca. */
+private const val MIN_UI_SCALE = 0.85f
 
 @Immutable
 data class FluentVisualTokens(
@@ -119,7 +128,15 @@ fun FluentTheme(
         glassAlpha = alpha
     )
 
-    CompositionLocalProvider(LocalFluentTokens provides tokens) {
+    // Skala adaptif: patokannya lebar sisi terpendek (sama di potret maupun landscape).
+    val density = LocalDensity.current
+    val uiScale = (LocalConfiguration.current.smallestScreenWidthDp / DESIGN_WIDTH_DP)
+        .coerceIn(MIN_UI_SCALE, 1f)
+
+    CompositionLocalProvider(
+        LocalFluentTokens provides tokens,
+        LocalDensity provides Density(density.density * uiScale, density.fontScale)
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = FluentTypography,
