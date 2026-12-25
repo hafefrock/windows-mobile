@@ -119,7 +119,7 @@ private fun LinuxGuiScreen(onClose: () -> Unit) {
 
         when {
             !WaylandNative.isAvailable -> InfoPane(
-                "Library display server (libwinmobile_display.so) tidak ada di APK ini."
+                "Tidak tersedia di APK ini."
             )
 
             !running -> SetupPane(starting = starting, error = error)
@@ -173,10 +173,9 @@ private fun LinuxGuiScreen(onClose: () -> Unit) {
                     } else {
                         val distro = activeDistro
                         InfoPane(
-                            "Belum ada aplikasi Linux yang terbuka. Di terminal distro (PRoot) jalankan:\n\n" +
+                            "Jalankan di terminal distro:\n\n" +
                                 (if (distro != null) WaylandSession.exampleCommands(distro)
-                                else "${WaylandSession.GUEST_HELPER} foot") +
-                                "\n\nJendelanya akan muncul di sini."
+                                else "${WaylandSession.GUEST_HELPER} foot")
                         )
                     }
                 }
@@ -200,14 +199,14 @@ private fun SetupPane(starting: Boolean, error: String) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("Server display Linux belum berjalan.", style = MaterialTheme.typography.titleSmall)
+        Text("Server mati", style = MaterialTheme.typography.titleSmall)
         if (distros.isEmpty()) {
             Text(
-                "Belum ada distro Linux terpasang. Pasang Ubuntu/Alpine/Debian dulu dari Linux Manager.",
+                "Belum ada distro. Pasang dari Linux Manager.",
                 style = MaterialTheme.typography.bodyMedium
             )
         } else {
-            Text("Pilih distro yang akan menjalankan aplikasi:", style = MaterialTheme.typography.bodyMedium)
+            Text("Pilih distro", style = MaterialTheme.typography.bodyMedium)
             distros.forEach { d ->
                 if (d == chosen) {
                     Button(onClick = { chosen = d }, modifier = Modifier.fillMaxWidth()) { Text(d.displayName) }
@@ -226,7 +225,7 @@ private fun SetupPane(starting: Boolean, error: String) {
             }
             chosen?.let { d ->
                 Text(
-                    "Setelah server berjalan, di terminal ${d.displayName} jalankan:",
+                    "Di terminal ${d.displayName}:",
                     style = MaterialTheme.typography.bodySmall
                 )
                 Text(
