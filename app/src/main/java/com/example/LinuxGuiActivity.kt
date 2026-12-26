@@ -395,6 +395,11 @@ private class GuiSurfaceView(
                 }
                 twoFinger = true
                 if (e.pointerCount >= 2) lastMidY = midY(e)
+                // Ketuk tiga jari = klik tengah.
+                if (e.pointerCount == 3) {
+                    WaylandNative.nativePointerButton(2, true)
+                    WaylandNative.nativePointerButton(2, false)
+                }
             }
 
             MotionEvent.ACTION_MOVE -> {

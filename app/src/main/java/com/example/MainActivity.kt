@@ -71,6 +71,7 @@ import com.example.ui.screens.DesktopWindowHost
 import com.example.ui.screens.DesktopWorkspace
 import com.example.ui.screens.FileExplorerWindow
 import com.example.ui.screens.LinuxRootfsWindow
+import com.example.ui.screens.LinuxSeamlessWindows
 import com.example.ui.screens.PermissionsHubWindow
 import com.example.ui.screens.PersonalizationWindow
 import com.example.ui.screens.PowerMenuFlyout
@@ -559,6 +560,26 @@ private fun FluentLauncherRoot(
                     .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 68.dp)
             ) {
                 renderWindow(state.activeWindow)
+            }
+
+            // Jendela aplikasi Linux di mode potret: tampil saat tidak ada jendela Windows Mobile yang aktif.
+            if (state.activeWindow == ActiveWindow.NONE) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(
+                                WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                            )
+                        )
+                        .padding(bottom = 68.dp)
+                ) {
+                    LinuxSeamlessWindows(
+                        workWidth = maxWidth,
+                        workHeight = maxHeight,
+                        focusedAndroidWindow = state.activeWindow
+                    )
+                }
             }
         }
 
