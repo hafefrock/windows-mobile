@@ -34,12 +34,14 @@ data class LinuxGuiWindowInfo(
  *
  * Socket Wayland dibuat di dalam rootfs distro terpilih (`<rootfs>/tmp/wm-runtime/wayland-0`),
  * sehingga di dalam PRoot terlihat sebagai [GUEST_RUNTIME_DIR] tanpa bind-mount tambahan.
- * Skrip pembantu [GUEST_HELPER] (`wm-gui <perintah>`) menyetel variabel lingkungan klien Wayland.
+ * Skrip pembantu [GUEST_HELPER] (`wm-gui <perintah>`) menyetel variabel lingkungan klien Wayland,
+ * dan `wm-x11 <perintah>` menjalankan aplikasi X11 lewat XWayland.
  */
 object WaylandSession {
     const val SOCKET_NAME = "wayland-0"
     const val GUEST_RUNTIME_DIR = "/tmp/wm-runtime"
     const val GUEST_HELPER = "wm-gui"
+    private const val GUEST_X11_HELPER = "wm-x11"
 
     /** Batas panjang `sun_path` socket unix (108 termasuk NUL). */
     private const val MAX_SOCKET_PATH = 104
@@ -243,7 +245,7 @@ object WaylandSession {
         }
     }
 
-    /** Tulis skrip `wm-gui` ke rootfs: menyetel lingkungan klien Wayland lalu menjalankan perintah. */
+    /** Tulis skrip `wm-gui` dan `wm-x11` ke rootfs distro. */
     private fun installGuestHelper(app: Context, distro: LinuxDistro) {
         try {
             val bin = File(rootfsDir(app, distro), "usr/local/bin").apply { mkdirs() }
@@ -266,6 +268,12 @@ object WaylandSession {
                 |""".trimMargin()
             )
             script.setExecutable(true, false)
+
+            val x11 = File(bin, GUEST_X11_HELPER)
+            app.assets.open(GUEST_X11_HELPER).use { input ->
+                x11.outputStream().use { output -> input.copyTo(output) }
+            }
+            x11.setExecutable(true, false)
         } catch (_: Exception) {
             // Tidak fatal: pengguna masih bisa menyetel variabel lingkungan sendiri.
         }

@@ -1,0 +1,43 @@
+#!/bin/sh
+# wm-x11 <perintah> — jalankan aplikasi X11 di jendela "Xwayland" (display server Windows Mobile).
+# Semua aplikasi X11 tampil di dalam satu jendela itu. Butuh paket xwayland di distro.
+RUNTIME=/tmp/wm-runtime
+export XDG_RUNTIME_DIR="$RUNTIME"
+export WAYLAND_DISPLAY=wayland-0
+PIDFILE="$RUNTIME/x11.pid"
+
+if [ $# -eq 0 ]; then
+    echo "Pakai: wm-x11 <aplikasi>, mis. wm-x11 xterm" >&2
+    exit 2
+fi
+if [ ! -S "$RUNTIME/$WAYLAND_DISPLAY" ]; then
+    echo "Server display belum menyala (buka Aplikasi Linux, lalu Mulai)." >&2
+    exit 1
+fi
+
+if ! { [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null && [ -S /tmp/.X11-unix/X1 ]; }; then
+    if ! command -v Xwayland >/dev/null 2>&1; then
+        echo "Pasang dulu paket xwayland." >&2
+        exit 1
+    fi
+    rm -f /tmp/.X1-lock /tmp/.X11-unix/X1
+    GEOMETRY=""
+    if Xwayland -help 2>&1 | grep -q -- '-geometry'; then
+        GEOMETRY="-geometry ${WM_X11_SIZE:-800x480}"
+    fi
+    # -noreset: jangan reset server X saat klien terakhir keluar.
+    # shellcheck disable=SC2086
+    Xwayland :1 -shm -noreset $GEOMETRY >"$RUNTIME/xwayland.log" 2>&1 &
+    echo $! >"$PIDFILE"
+    i=0
+    while [ ! -S /tmp/.X11-unix/X1 ] && [ $i -lt 20 ]; do
+        sleep 0.5
+        i=$((i + 1))
+    done
+    sleep 1
+fi
+
+export DISPLAY=:1
+export GDK_BACKEND=x11
+export QT_QPA_PLATFORM=xcb
+exec "$@"
