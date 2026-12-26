@@ -24,7 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.example.LinuxGuiActivity
+import com.example.LinuxAppsActivity
 import com.example.data.WaylandNative
 import com.example.data.WaylandSession
 import com.example.ui.components.FluentSectionCard
@@ -32,8 +32,8 @@ import com.example.ui.theme.FluentSuccess
 import com.example.ui.theme.LocalFluentTokens
 
 /**
- * Kartu "Aplikasi Linux (GUI)" di Linux Manager (Phase 6): status display server Wayland dan
- * tombol membuka layar Aplikasi Linux ([LinuxGuiActivity]).
+ * Kartu "Aplikasi Linux" di Linux Manager (Phase 6): status display server Wayland dan tombol
+ * membuka daftar aplikasi ([LinuxAppsActivity]).
  */
 @Composable
 fun DisplayServerCard(modifier: Modifier = Modifier) {
@@ -72,7 +72,7 @@ fun DisplayServerCard(modifier: Modifier = Modifier) {
                 color = if (running) FluentSuccess else tokens.inkSecondary
             )
             Button(
-                onClick = { context.startActivity(Intent(context, LinuxGuiActivity::class.java)) },
+                onClick = { context.startActivity(Intent(context, LinuxAppsActivity::class.java)) },
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
