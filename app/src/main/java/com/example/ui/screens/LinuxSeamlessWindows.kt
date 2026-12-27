@@ -260,6 +260,9 @@ private fun LinuxWindowFrame(
                     LinuxWindowStore.raise(info.id)
                     viewRef[0]?.showKeyboard()
                 }
+                TitleButton(if (LinuxInputMode.trackpad) "☝" else "🖱") {
+                    LinuxInputMode.trackpad = !LinuxInputMode.trackpad
+                }
                 TitleButton("—") { state.minimized = true }
                 TitleButton("◧") {
                     state.mode = LinuxWindowMode.SNAP_LEFT
@@ -279,12 +282,17 @@ private fun LinuxWindowFrame(
                 }
                 TitleButton("✕") { WaylandNative.nativeClose(info.id) }
             }
-            AndroidView(
-                factory = { ctx -> LinuxTextureView(ctx, info.id).also { viewRef[0] = it } },
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-            )
+            ) {
+                AndroidView(
+                    factory = { ctx -> LinuxTextureView(ctx, info.id).also { viewRef[0] = it } },
+                    modifier = Modifier.fillMaxSize()
+                )
+                TrackpadCursor(info.id)
+            }
         }
 
         // Pegangan ubah ukuran (sudut kanan bawah), hanya untuk jendela mengambang.
@@ -350,6 +358,8 @@ private class LinuxTextureView(
             WaylandNative.nativePointerButton(1, false)
         }
     }
+
+    private val pad = TrackpadGestures(this, windowId)
 
     private val reattach = Runnable { if (hasWindowFocus()) attach() }
 
@@ -417,6 +427,10 @@ private class LinuxTextureView(
     private fun midY(e: MotionEvent): Float = (e.getY(0) + e.getY(1)) / 2f
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (LinuxInputMode.trackpad) {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) LinuxWindowStore.raise(windowId)
+            return pad.onTouch(e)
+        }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
