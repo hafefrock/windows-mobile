@@ -84,6 +84,8 @@ private object LinuxWindowStore {
         LinuxWindowState(states.size % 6).also { it.z = ++topZ }
     }
 
+    fun isTop(id: Int): Boolean = state(id).z == topZ
+
     fun raise(id: Int) {
         val s = state(id)
         if (s.z != topZ) s.z = ++topZ
@@ -94,8 +96,8 @@ private object LinuxWindowStore {
 
 /**
  * Mode *seamless* (Phase 6 Tahap 2): tiap jendela aplikasi Linux menjadi jendela sendiri di desktop
- * landscape, bisa digeser, diubah ukurannya, di-snap, dimaksimalkan, dan diminimalkan ke dok kecil
- * di atas taskbar.
+ * landscape, bisa digeser, diubah ukurannya, di-snap, dimaksimalkan, dan diminimalkan ke taskbar
+ * ([LinuxTaskbarItems]).
  */
 @Composable
 fun BoxScope.LinuxSeamlessWindows(
@@ -128,36 +130,51 @@ fun BoxScope.LinuxSeamlessWindows(
             }
         }
     }
+}
 
-    // Dok jendela Linux: ketuk untuk memulihkan/memfokuskan.
-    Row(
-        modifier = Modifier
-            .align(Alignment.BottomStart)
-            .zIndex(1001f)
-            .padding(4.dp)
-            .widthIn(max = workWidth * 0.7f)
-            .horizontalScroll(rememberScrollState())
-    ) {
-        val tokens = LocalFluentTokens.current
-        windows.forEach { info ->
-            val state = LinuxWindowStore.state(info.id)
-            Text(
-                text = info.label,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (state.minimized) FontWeight.Normal else FontWeight.Bold,
-                color = tokens.inkPrimary,
-                modifier = Modifier
-                    .padding(end = 4.dp)
-                    .widthIn(max = 140.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
-                    .clickable {
+/**
+ * Ikon jendela Linux di taskbar utama. Ketuk untuk memunculkan jendela; ketuk lagi jendela teratas
+ * untuk meminimalkannya.
+ */
+@Composable
+fun LinuxTaskbarItems(onBeforeShow: () -> Unit) {
+    val running by WaylandSession.running.collectAsState()
+    val windows by WaylandSession.windows.collectAsState()
+    if (!running) return
+    val tokens = LocalFluentTokens.current
+
+    windows.forEach { info ->
+        val state = LinuxWindowStore.state(info.id)
+        Box(
+            modifier = Modifier
+                .padding(horizontal = 2.dp)
+                .size(36.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(tokens.subtleFill)
+                .clickable {
+                    if (!state.minimized && LinuxWindowStore.layerOnTop && LinuxWindowStore.isTop(info.id)) {
+                        state.minimized = true
+                    } else {
+                        onBeforeShow()
                         state.minimized = false
                         LinuxWindowStore.raise(info.id)
                     }
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                }
+                .testTag("taskbar_linux_${info.id}"),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = info.label.take(1).uppercase(),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = tokens.inkPrimary
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 3.dp)
+                    .size(width = if (state.minimized) 6.dp else 14.dp, height = 3.dp)
+                    .background(tokens.accent)
             )
         }
     }

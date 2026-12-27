@@ -309,6 +309,8 @@ fun TaskbarBar(
                             }
                         }
 
+                        LinuxTaskbarItems(onBeforeShow = {})
+
                         // Vertical separator + open desktop windows (true Windows 11 taskbar running indicators)
                         if (visibleOpenWindows.isNotEmpty()) {
                             Box(
@@ -595,6 +597,11 @@ fun TaskbarBar(
                         )
                     }
                 }
+
+                // Jendela aplikasi Linux; jendela Windows Mobile yang terbuka diminimalkan dulu.
+                LinuxTaskbarItems(onBeforeShow = {
+                    if (focusedWindow != ActiveWindow.NONE) onShowDesktopClick()
+                })
             }
 
             // System tray cluster: Network + Volume + Battery
