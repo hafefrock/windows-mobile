@@ -55,6 +55,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.data.WaylandNative
 import com.example.data.WaylandSession
+import com.example.ui.screens.LinuxInputMode
+import com.example.ui.screens.TrackpadCursor
+import com.example.ui.screens.TrackpadGestures
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -111,6 +114,9 @@ private fun LinuxGuiScreen(onClose: () -> Unit) {
                 modifier = Modifier.weight(1f)
             )
             if (running) {
+                TextButton(onClick = { LinuxInputMode.trackpad = !LinuxInputMode.trackpad }) {
+                    Text(if (LinuxInputMode.trackpad) "Sentuh" else "Trackpad")
+                }
                 TextButton(onClick = { WaylandSession.stop() }) { Text("Hentikan server") }
             }
             TextButton(onClick = onClose) { Text("Tutup") }
@@ -169,6 +175,7 @@ private fun LinuxGuiScreen(onClose: () -> Unit) {
                                 factory = { ctx -> GuiSurfaceView(ctx, id) },
                                 modifier = Modifier.fillMaxSize()
                             )
+                            TrackpadCursor(id)
                         }
                     } else {
                         val distro = activeDistro
@@ -345,6 +352,8 @@ private class GuiSurfaceView(
     private var twoFinger = false
     private var lastMidY = 0f
 
+    private val pad = TrackpadGestures(this, windowId)
+
     private val longPress = Runnable {
         if (!dragging && !twoFinger) {
             longPressed = true
@@ -374,6 +383,7 @@ private class GuiSurfaceView(
     private fun midY(e: MotionEvent): Float = (e.getY(0) + e.getY(1)) / 2f
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (LinuxInputMode.trackpad) return pad.onTouch(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 requestFocus()
