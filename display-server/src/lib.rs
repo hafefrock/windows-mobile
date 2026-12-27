@@ -8,6 +8,7 @@ pub mod input;
 pub mod render;
 pub mod server;
 pub mod state;
+mod unicode;
 
 #[cfg(feature = "android-api")]
 mod android;

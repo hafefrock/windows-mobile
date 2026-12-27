@@ -219,7 +219,7 @@ fn apply(state: &mut State, cmd: Command) {
         Command::PointerButton(b, p) => state.pointer_button(b, p),
         Command::PointerAxis(dx, dy) => state.pointer_axis(dx, dy),
         Command::Key(code, pressed) => state.key_evdev(code, pressed),
-        Command::Text(t) => state.type_text(&t),
+        Command::Text(t) => state.type_unicode(&t),
         Command::Focus(id) => state.focus_window(id),
         Command::Close(id) => state.close_window(id),
         Command::SetClipboard(t) => state.set_android_clipboard(t),
