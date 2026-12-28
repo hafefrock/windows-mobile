@@ -120,6 +120,7 @@ class TrackpadGestures(private val view: View, private val windowId: Int) {
                 } else if (fingers == 1) {
                     travelled += hypot(dx, dy)
                     moveBy(dx * 1.4f, dy * 1.4f)
+                    WaylandNative.nativePointerRelative((dx * 1.4f).toDouble(), (dy * 1.4f).toDouble())
                     lastX = x
                     lastY = y
                 }

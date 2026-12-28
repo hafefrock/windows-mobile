@@ -38,6 +38,7 @@ pub enum Command {
     SetSink(u32, Option<Box<dyn FrameSink>>),
     Resize(u32, i32, i32),
     PointerMotion(u32, f64, f64),
+    PointerRelative(f64, f64),
     PointerButton(u32, bool),
     PointerAxis(f64, f64),
     Key(u32, bool),
@@ -145,6 +146,7 @@ fn run(
         Err(e) => return fail(e, &ready, &shared),
     };
     state.loop_signal = Some(event_loop.get_signal());
+    crate::pointer::register(&dh);
 
     // Socket Wayland: hapus sisa socket lama lalu bind.
     let _ = std::fs::remove_file(&socket_path);
@@ -215,7 +217,8 @@ fn apply(state: &mut State, cmd: Command) {
     match cmd {
         Command::SetSink(id, sink) => state.set_sink(id, sink),
         Command::Resize(id, w, h) => state.resize_window(id, w, h),
-        Command::PointerMotion(id, x, y) => state.pointer_motion(id, x, y),
+        Command::PointerMotion(id, x, y) => state.pointer_absolute(id, x, y),
+        Command::PointerRelative(dx, dy) => state.pointer_relative(dx, dy),
         Command::PointerButton(b, p) => state.pointer_button(b, p),
         Command::PointerAxis(dx, dy) => state.pointer_axis(dx, dy),
         Command::Key(code, pressed) => state.key_evdev(code, pressed),

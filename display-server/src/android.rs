@@ -253,6 +253,16 @@ pub extern "system" fn Java_com_example_data_WaylandNative_nativePointerMotion(
     guard((), || with_server((), |s| s.send(Command::PointerMotion(id as u32, x, y))));
 }
 
+#[no_mangle]
+pub extern "system" fn Java_com_example_data_WaylandNative_nativePointerRelative(
+    _env: JNIEnv,
+    _class: JClass,
+    dx: jdouble,
+    dy: jdouble,
+) {
+    guard((), || with_server((), |s| s.send(Command::PointerRelative(dx, dy))));
+}
+
 /// `button`: 0 = kiri, 1 = kanan, 2 = tengah.
 #[no_mangle]
 pub extern "system" fn Java_com_example_data_WaylandNative_nativePointerButton(

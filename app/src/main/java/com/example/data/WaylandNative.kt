@@ -41,6 +41,9 @@ object WaylandNative {
 
     @JvmStatic external fun nativePointerMotion(id: Int, x: Double, y: Double)
 
+    /** Gerakan relatif (piksel) untuk game yang mengunci kursor. */
+    @JvmStatic external fun nativePointerRelative(dx: Double, dy: Double)
+
     /** [button]: 0 = kiri, 1 = kanan, 2 = tengah. */
     @JvmStatic external fun nativePointerButton(button: Int, pressed: Boolean)
 

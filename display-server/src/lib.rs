@@ -5,6 +5,7 @@
 //! (di Android: `ANativeWindow` milik `SurfaceView` jendela itu).
 
 pub mod input;
+mod pointer;
 pub mod render;
 pub mod server;
 pub mod state;
