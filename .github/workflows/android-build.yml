@@ -24,9 +24,15 @@ jobs:
     name: Display server
     uses: ./.github/workflows/native-display.yml
 
+  virgl:
+    name: VirGL
+    uses: ./.github/workflows/native-virgl.yml
+
   debug:
     name: Build APK Debug
-    needs: [qemu, display]
+    needs: [qemu, display, virgl]
+    # Kegagalan VirGL (akselerasi GPU, opsional) tidak boleh menghentikan APK.
+    if: ${{ !cancelled() && needs.qemu.result == 'success' && needs.display.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -91,6 +97,20 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: display-armeabi-v7a
+          path: app/src/main/jniLibs/armeabi-v7a
+
+      - name: Ambil server VirGL arm64-v8a
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: virgl-arm64-v8a
+          path: app/src/main/jniLibs/arm64-v8a
+
+      - name: Ambil server VirGL armeabi-v7a
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: virgl-armeabi-v7a
           path: app/src/main/jniLibs/armeabi-v7a
 
       - name: Siapkan data keymap XKB untuk display server
