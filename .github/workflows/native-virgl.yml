@@ -1,0 +1,48 @@
+name: Native VirGL
+
+# Server VirGL (akselerasi GPU untuk aplikasi Linux). Dipanggil oleh android-build.yml.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+env:
+  NDK_VERSION: 27.2.12479018
+
+jobs:
+  virgl:
+    name: Build VirGL (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pakai hasil tersimpan
+        id: hasil
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/jniLibs/${{ matrix.abi }}/libvirgl_server.so
+          key: virgl-${{ matrix.abi }}-${{ env.NDK_VERSION }}-${{ hashFiles('display-server/virgl/build.sh') }}
+
+      - name: Pasang alat host & Android NDK
+        if: steps.hasil.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y meson ninja-build pkg-config git curl python3-yaml libdrm-dev libgbm-dev
+          SDKM=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -path "*bin*" | head -n 1)
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "ndk;${NDK_VERSION}"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Build
+        if: steps.hasil.outputs.cache-hit != 'true'
+        run: bash display-server/virgl/build.sh "${{ matrix.abi }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: virgl-${{ matrix.abi }}
+          path: app/src/main/jniLibs/${{ matrix.abi }}/libvirgl_server.so
+          if-no-files-found: error
