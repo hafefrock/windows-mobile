@@ -3,6 +3,7 @@ package com.example.data
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import android.view.KeyEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +43,8 @@ object WaylandSession {
     const val GUEST_RUNTIME_DIR = "/tmp/wm-runtime"
     const val GUEST_HELPER = "wm-gui"
     private const val GUEST_X11_HELPER = "wm-x11"
+    private const val VIRGL_LIB = "libvirgl_server.so"
+    private const val PREFS = "linux_gui"
 
     /** Batas panjang `sun_path` socket unix (108 termasuk NUL). */
     private const val MAX_SOCKET_PATH = 104
@@ -51,6 +54,7 @@ object WaylandSession {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var pollJob: Job? = null
+    private var virgl: Process? = null
 
     private val _running = MutableStateFlow(false)
     val running: StateFlow<Boolean> = _running
@@ -93,6 +97,45 @@ object WaylandSession {
         return "$install\n$GUEST_HELPER foot"
     }
 
+    // ------------------------------------------------------------------ GPU (VirGL)
+
+    /** True bila server VirGL ikut terpaket dan Android cukup baru (8.0+). */
+    fun gpuAvailable(context: Context): Boolean =
+        Build.VERSION.SDK_INT >= 26 &&
+            File(context.applicationInfo.nativeLibraryDir, VIRGL_LIB).exists()
+
+    fun gpuEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("gpu", false)
+
+    /** Berlaku saat server display dinyalakan berikutnya. */
+    fun setGpuEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("gpu", enabled).apply()
+    }
+
+    private fun startVirgl(app: Context, distro: LinuxDistro) {
+        stopVirgl()
+        if (Build.VERSION.SDK_INT < 26 || !gpuEnabled(app) || !gpuAvailable(app)) return
+        try {
+            val socket = File(rootfsDir(app, distro), "tmp/.virgl_test")
+            socket.delete()
+            val builder = ProcessBuilder(
+                File(app.applicationInfo.nativeLibraryDir, VIRGL_LIB).absolutePath,
+                "--socket-path=${socket.absolutePath}"
+            )
+            builder.environment()["TMPDIR"] = app.cacheDir.absolutePath
+            builder.redirectErrorStream(true)
+            builder.redirectOutput(File(runtimeDir(app, distro), "virgl.log"))
+            virgl = builder.start()
+        } catch (e: Exception) {
+            _error.value = "Akselerasi GPU gagal dinyalakan: ${e.message}"
+        }
+    }
+
+    private fun stopVirgl() {
+        virgl?.destroy()
+        virgl = null
+    }
+
     private fun xkbDir(context: Context): File = File(context.applicationContext.filesDir, "xkb")
 
     /** Skala keluaran bulat dari kepadatan layar (1..3) supaya aplikasi desktop tidak terlalu kecil. */
@@ -125,6 +168,8 @@ object WaylandSession {
                         _error.value = "Path socket terlalu panjang (${File(dir, SOCKET_NAME).absolutePath.length} karakter)"
                         return@launch
                     }
+                    _error.value = ""
+                    startVirgl(app, distro)
                     installGuestHelper(app, distro)
                     val msg = WaylandNative.nativeStart(
                         dir.absolutePath,
@@ -136,10 +181,10 @@ object WaylandSession {
                     )
                     if (msg.isNotEmpty()) {
                         _error.value = msg
+                        stopVirgl()
                         return@launch
                     }
                 }
-                _error.value = ""
                 _distro.value = distro
                 _running.value = true
                 startPolling(app)
@@ -152,6 +197,7 @@ object WaylandSession {
     fun stop() {
         pollJob?.cancel()
         pollJob = null
+        stopVirgl()
         if (WaylandNative.isAvailable) {
             scope.launch(Dispatchers.IO) {
                 WaylandNative.nativeStop()
@@ -250,8 +296,13 @@ object WaylandSession {
         try {
             val bin = File(rootfsDir(app, distro), "usr/local/bin").apply { mkdirs() }
             val script = File(bin, GUEST_HELPER)
-            script.writeText(
-                """
+            // Mesa memakai driver virpipe hanya bila server VirGL dinyalakan.
+            val gpu = if (virgl != null) {
+                "export GALLIUM_DRIVER=virpipe\nexport VTEST_SOCKET_NAME=/tmp/.virgl_test\n"
+            } else {
+                ""
+            }
+            val env = """
                 |#!/bin/sh
                 |# Dibuat otomatis oleh Windows Mobile: jalankan aplikasi Wayland di jendela "Aplikasi Linux".
                 |export XDG_RUNTIME_DIR=$GUEST_RUNTIME_DIR
@@ -264,9 +315,8 @@ object WaylandSession {
                 |export LIBGL_ALWAYS_SOFTWARE=1
                 |export GSK_RENDERER=cairo
                 |export NO_AT_BRIDGE=1
-                |exec "${'$'}@"
                 |""".trimMargin()
-            )
+            script.writeText(env + "\n" + gpu + "exec \"\$@\"\n")
             script.setExecutable(true, false)
 
             val x11 = File(bin, GUEST_X11_HELPER)

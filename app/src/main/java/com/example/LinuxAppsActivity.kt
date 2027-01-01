@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -72,6 +73,8 @@ private fun AppsScreen(onShowWindows: () -> Unit, onClose: () -> Unit) {
     var chosen by remember { mutableStateOf(distros.firstOrNull()) }
     var other by remember { mutableStateOf("") }
     val distro = activeDistro ?: chosen
+    val gpuAvailable = remember { WaylandSession.gpuAvailable(context) }
+    var gpu by remember { mutableStateOf(WaylandSession.gpuEnabled(context)) }
 
     Column(
         modifier = Modifier
@@ -99,6 +102,20 @@ private fun AppsScreen(onShowWindows: () -> Unit, onClose: () -> Unit) {
         if (distros.size > 1 && !running) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 distros.take(3).forEach { d -> DistroButton(d, d == distro) { chosen = d } }
+            }
+        }
+
+        if (gpuAvailable) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Akselerasi GPU (uji coba)", modifier = Modifier.weight(1f))
+                Switch(
+                    checked = gpu,
+                    enabled = !running,
+                    onCheckedChange = {
+                        gpu = it
+                        WaylandSession.setGpuEnabled(context, it)
+                    }
+                )
             }
         }
 
