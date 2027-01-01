@@ -201,15 +201,16 @@ Bagian ini sudah tersedia di kode sumber repositori:
 **Tujuan:** Menjalankan aplikasi desktop Linux asli (**VS Code**, **GIMP**, **LibreOffice**, **Firefox Linux**, **Blender**, **XFCE/KDE/Sway**) langsung di dalam jendela desktop **Windows Mobile**.
 
 - [x] **Tahap 1, compositor Wayland dasar** (`display-server/`, Rust + Smithay; `libwinmobile_display.so` untuk `arm64-v8a` & `armeabi-v7a`). Render CPU, `xdg_shell`, pointer + keyboard. Tiap jendela aplikasi tampil sebagai tab di layar "Aplikasi Linux"; jalankan dengan `wm-gui <perintah>` di distro. Build CI lolos; belum diuji di HP.
-- [ ] Pilih & integrasikan backend grafis native:
+- [x] Pilih & integrasikan backend grafis native:
   - **Opsi A (Cepat & Stabil): Embedded X11 Server** (arsitektur ala `Termux:X11` / `Xlorie`) di atas `SurfaceView` + `AHardwareBuffer` — bisa dirender langsung ke jendela *floating/maximized/snap* Windows Mobile!
   - **Opsi B (Modern): Wayland Compositor** (`wlroots` / `Smithay` di Rust) agar setiap aplikasi Linux menjadi **jendela independen (Seamless Mode)** di desktop Windows Mobile (bisa di-drag, di-snap kiri/kanan, dan muncul di taskbar Windows Mobile!).
-  - Status: **Opsi B dipilih**, dasar compositor jadi (Tahap 1). Mode Seamless (jendela di desktop, drag/snap, taskbar) dan XWayland belum ada.
+  - Status: **Opsi B dipilih** (compositor Wayland sendiri). Mode Seamless sudah ada: tiap aplikasi jadi jendela di desktop (landscape dan potret) dengan drag, ubah ukuran, snap, maksimalkan, dan ikon di taskbar. Aplikasi X11 lewat XWayland (`wm-x11`, semua dalam satu jendela). Aplikasi bisa dipasang dan dibuka dari layar "Aplikasi Linux" tanpa terminal. Build CI lolos; belum diuji di HP.
 - [ ] **Akselerasi GPU Hardware**:
+  - Status: jalur **VirGL** terbukti di host (klien `virpipe` tampil di compositor). Skrip build server Android (`display-server/virgl/build.sh`) dan sakelar di aplikasi sudah ada; build Android belum lolos/diuji. Turnip/Zink belum dikerjakan.
   - **Snapdragon (Adreno, `arm64-v8a`)**: `Mesa Turnip` (Vulkan driver) + **`Zink`** (OpenGL di atas Vulkan) untuk akselerasi grafis tanpa root.
   - **Fallback Universal (Mali/PowerVR/Exynos/Dimensity)**: **`VirGL`** (`virgl_test_server_android`) atau `ANGLE` / `llvmpipe`.
-- [ ] Input bridge penuh: *multi-touch → gesture/trackpad*, mouse kanan/tengah/scroll, *relative pointer* untuk game, dan *IME keyboard* Android.
-  - Status: ketuk, tahan (klik kanan), geser, dua jari (scroll), keyboard fisik, dan kolom ketik (ASCII, layout US) sudah ada. Belum: klik tengah, trackpad, *relative pointer*, teks non-ASCII.
+- [x] Input bridge penuh: *multi-touch → gesture/trackpad*, mouse kanan/tengah/scroll, *relative pointer* untuk game, dan *IME keyboard* Android.
+  - Status: sentuh langsung dan mode trackpad berkursor, klik kanan/tengah/scroll, `relative-pointer` + kunci kursor, keyboard fisik dan keyboard layar termasuk teks non-ASCII. Build CI lolos; belum diuji di HP.
 - [x] Clipboard sync dua arah (Android ↔ Wayland). (Teks saja: Linux ke Android otomatis, Android ke Linux lewat tombol **Tempel**. Belum ada tes otomatis khusus clipboard.)
 
 ---
@@ -289,7 +290,11 @@ Bagian ini sudah tersedia di kode sumber repositori:
 - [ ] Clipboard teks dua arah.
 - [ ] Beberapa jendela: pindah/tutup tab, putar layar, keluar lalu masuk lagi.
 - [ ] Kelancaran serta pemakaian baterai/RAM dengan render CPU.
-- [ ] Mode Seamless, XWayland, dan GPU (setelah dibangun).
+- [ ] Mode Seamless: geser, ubah ukuran, snap, maksimalkan, ikon taskbar, landscape dan potret.
+- [ ] XWayland: `wm-x11 xeyes` dan aplikasi X11 lain.
+- [ ] Peluncur: Pasang dan Buka aplikasi tanpa terminal.
+- [ ] Mode trackpad, klik tengah, teks non-ASCII, dan kunci kursor di game.
+- [ ] Akselerasi GPU (VirGL): sakelar aktif, renderer `virgl`, dibandingkan dengan tanpa GPU.
 
 **Uji Phase 7–8 (dikerjakan setelah fiturnya selesai dibangun):**
 - [ ] Phase 7: audio, kamera, USB, jaringan, dan integrasi desktop.
